@@ -1,294 +1,185 @@
 package frc.robot.sharks;
 
-import static frc.robot.sharks.sgl.Localizer.*;
-
-import com.pathplanner.lib.auto.AutoBuilder;
-import com.pathplanner.lib.auto.NamedCommands;
 import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.geometry.*;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj.smartdashboard.*;
-import edu.wpi.first.wpilibj2.command.*;
-import edu.wpi.first.wpilibj2.command.button.CommandPS5Controller;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
-import frc.robot.sharks.commands.swerve.DriveToPose;
-import frc.robot.sharks.sgl.*;
-import frc.robot.sharks.subsystems.swerve.control.SnapController;
-import frc.robot.sharks.subsystems.swerve.control.HeadingController;
+import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
+import frc.robot.TunablePID;
+import frc.robot.TunablePIDConstants;
+import frc.robot.sharks.autonomous.AutonomousManager;
+import frc.robot.sharks.commands.swerve.SwerveCommands;
+import frc.robot.sharks.commands.swerve.TrackGamepiece;
+import frc.robot.sharks.controls.DriverControls;
+import frc.robot.sharks.sgl.GamepieceLocalization;
+import frc.robot.sharks.simulation.RobotComponents;
 import frc.robot.sharks.subsystems.swerve.Drive;
-import java.util.*;
-import org.littletonrobotics.junction.Logger;
+import frc.robot.sharks.subsystems.swerve.control.HeadingController;
+import frc.robot.sharks.subsystems.vision.Vision;
+import frc.robot.sharks.subsystems.vision.VisionIO;
+import frc.robot.sharks.subsystems.vision.VisionIOReal;
+import frc.robot.sharks.subsystems.vision.VisionIOSim;
 
+/**
+ * Wiring for the robot. Controllers and subsystems are constructed once; movement belongs to
+ * commands, sensor acquisition belongs to IO, and autonomous registration belongs to its manager.
+ */
 public final class RobotContainer {
   private final Drive drive = Drive.criarSwerve();
-  private static final int DRIVER_PORT = 0;
-  // Raw axes reported by the DualSense on the driver's Linux setup.
-  private static final int AXIS_FORWARD = 1;
-  private static final int AXIS_STRAFE = 0;
-  private static final int AXIS_ROTATION = 3;
-  private final CommandPS5Controller pad = new CommandPS5Controller(DRIVER_PORT);
-  private final Localizer map = new Localizer();
-  private final Scene scene = new Scene();
-  private final Field2d field = new Field2d();
-  private final FieldOverlay overlay = new FieldOverlay();
-  private boolean searching;
-  private final SendableChooser<Command> autos;
-  private final SnapController snap = new SnapController();
+  private final Vision vision = new Vision(drive, switch (Constants.MODO_ATUAL) {
+    case REAL -> new VisionIOReal();
+    case SIM -> new VisionIOSim(drive::getSimulatedGroundTruthPose);
+    case REPLAY -> new VisionIO() {};
+  });
+  private final GamepieceLocalization localization = new GamepieceLocalization(drive, vision);
+  private final DriverControls controls = new DriverControls();
   private final HeadingController heading = new HeadingController();
-  private double nextFrame;
-  private String status;
-  private int target;
-  private double elapsed;
+  private final AutonomousManager autonomous;
+  private final PIDController tagPid = TunablePIDConstants.APRILTAG_ALIGN.novoPIDController();
+  private final TunablePID.Tracker tagGains = TunablePIDConstants.APRILTAG_ALIGN.tracker();
+  private boolean headingHold;
 
   public RobotContainer() {
-    SmartDashboard.putData("SGL/Campo", field);
-    SmartDashboard.putBoolean("SGL/MostrarGabarito", true);
-    SmartDashboard.putNumber("SGL/GiroInicialGraus", 115);
-    reset();
-    drive.setDefaultCommand(Commands.runEnd(this::manual, this::endManual, drive));
-    Trigger enabled = new Trigger(this::connected);
-    Trigger memory = enabled.and(pad.R1());
-    Trigger camera = enabled.and(pad.L1());
-    memory.whileTrue(seek(true));
-    camera.and(memory.negate()).whileTrue(seek(false));
-    enabled.and(pad.triangle()).onTrue(Commands.runOnce(this::reset, drive));
-    enabled.and(pad.circle()).and(memory.negate()).onTrue(Commands.runOnce(scene::removeFirst));
-    enabled.and(pad.cross()).onTrue(Commands.runOnce(drive::alternarModoLento));
-    for (int i = 1; i <= 4; i++)
-      NamedCommands.registerCommand("Corrigir Path " + i, new DriveToPose(drive, "Path " + i));
-    NamedCommands.registerCommand("TrackGamepiece", seek(true));
-    NamedCommands.registerCommand("SGL", seek(true));
-    autos = AutoBuilder.isConfigured() ? AutoBuilder.buildAutoChooser() : new SendableChooser<>();
-    autos.addOption("SGL | Memoria", trial(true, false));
-    autos.addOption("SGL | So camera", trial(false, false));
-    autos.addOption("SGL | Peca retirada", trial(true, true));
-    SmartDashboard.putData("SGL/Autonomo", autos);
+    configureDrive();
+    configureDriverBindings();
+    configureSimulationBindings();
+    configureDiagnostics();
+    autonomous = new AutonomousManager(drive, vision, localization);
   }
 
-  public void reset() {
-    stop();
-    snap.reset();
-    heading.desativar();
-    drive.setPose(new Pose2d(2, 4, new Rotation2d()));
-    scene.reset();
-    map.reset();
-    overlay.reset();
-    searching = false;
-    double a = SmartDashboard.getNumber("SGL/GiroInicialGraus", 115);
-    trialAngle = Double.isFinite(a) ? Math.copySign(MathUtil.clamp(Math.abs(a), 45, 150), a) : 115;
-    nextFrame = 0;
-    target = 0;
-    elapsed = 0;
-    status = "Pronto";
+  private void configureDrive() {
+    drive.setHeadingCorrectionListener(correction -> {
+      if (DriverStation.isTeleopEnabled()) {
+        heading.aplicarCorrecaoReferencia(correction, drive.getHeading(),
+            drive.getYawVelocityRadPerSec());
+      }
+    });
+    vision.setRelocalizationPermission(this::safeNeutral);
+    Command manual = SwerveCommands.movimentacaoDrive(drive, heading, controls::forward,
+        controls::strafe, controls::rotation, () -> headingHold);
+    manual.setName("SwerveTeleop");
+    drive.setDefaultCommand(manual);
   }
 
-  public void stop() {
-    drive.stopImmediately();
-    drive.limparAlvoAutonomo();
+  private void configureDriverBindings() {
+    var pad = controls.pad();
+    Trigger teleop = new Trigger(() -> DriverStation.isTeleopEnabled() && controls.connected());
+    teleop.and(pad.options()).and(controls::neutral).onTrue(Commands.runOnce(this::zeroDriverHeading));
+    teleop.and(pad.cross()).onTrue(Commands.runOnce(drive::alternarModoLento));
+    teleop.and(pad.R3()).onTrue(Commands.runOnce(() -> headingHold = !headingHold));
+    teleop.negate().onTrue(Commands.runOnce(this::releaseHeading).ignoringDisable(true));
+    teleop.and(pad.create()).onTrue(Commands.runOnce(() -> drive.rearmSafety(safeNeutral())));
+
+    teleop.and(pad.triangle()).and(controls::neutral)
+        .whileTrue(Commands.runEnd(drive::xLock, drive::stopImmediately, drive));
+    teleop.and(pad.L3()).and(pad.triangle().negate()).and(controls::neutral)
+        .whileTrue(Commands.runEnd(this::alignAprilTag, this::endAprilTagAlignment, drive, vision)
+            .withTimeout(3.0));
+
+    // Let the driver override assisted motion with either stick. R1 is the same in SIM and REAL.
+    teleop.and(pad.R1()).and(pad.L1().negate()).and(pad.triangle().negate())
+        .and(pad.L3().negate()).and(() -> !controls.manualMovementRequested())
+        .whileTrue(Commands.runOnce(this::releaseHeading)
+            .andThen(new TrackGamepiece(drive, vision, localization, false, true)));
+
+    Trigger relocalize = new Trigger(() -> Constants.MODO_ATUAL == Constants.Mode.REAL
+        && controls.connected() && Vision.isRelocalizationModeAllowed() && safeNeutral());
+    relocalize.and(pad.L1()).and(pad.R1().negate())
+        .onTrue(Commands.runOnce(vision::requestRelocalization).ignoringDisable(true));
   }
 
-  public Command autonomous() {
-    Command selected = autos.getSelected();
-    return selected != null ? selected : Commands.none();
+  private void configureSimulationBindings() {
+    if (Constants.MODO_ATUAL != Constants.Mode.SIM) return;
+    var pad = controls.pad();
+    Trigger sim = new Trigger(() -> DriverStation.isTeleopEnabled() && controls.connected());
+    sim.and(pad.circle()).and(pad.R1().negate())
+        .onTrue(Commands.runOnce(localization::removeSimPiece));
+    sim.and(() -> controls.hasOptionalButton(14)).and(pad.touchpad()).and(controls::neutral)
+        .onTrue(Commands.runOnce(localization::resetSimScene));
+    sim.and(pad.povDown()).onTrue(Commands.runOnce(
+        () -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L1)));
+    sim.and(pad.povLeft()).onTrue(Commands.runOnce(
+        () -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L2)));
+    sim.and(pad.povRight()).onTrue(Commands.runOnce(
+        () -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L3)));
+    sim.and(pad.povUp()).onTrue(Commands.runOnce(
+        () -> RobotComponents.selecionarPresetElevador(RobotState.PresetElevador.L4)));
   }
 
-  private boolean connected() {
-    return DriverStation.isTeleopEnabled()
-        && DriverStation.isJoystickConnected(DRIVER_PORT)
-        && DriverStation.getStickButtonCount(DRIVER_PORT) >= 6
-        && DriverStation.getStickAxisCount(DRIVER_PORT) > AXIS_ROTATION;
+  private void configureDiagnostics() {
+    drive.setSysIdDeadman(() -> controls.neutral() && controls.pad().getHID().getL1Button()
+        && controls.pad().getHID().getR1Button());
+    SmartDashboard.putData("SysId/QuasistaticForward", drive.sysId(false, SysIdRoutine.Direction.kForward));
+    SmartDashboard.putData("SysId/QuasistaticReverse", drive.sysId(false, SysIdRoutine.Direction.kReverse));
+    SmartDashboard.putData("SysId/DynamicForward", drive.sysId(true, SysIdRoutine.Direction.kForward));
+    SmartDashboard.putData("SysId/DynamicReverse", drive.sysId(true, SysIdRoutine.Direction.kReverse));
   }
 
-  private void endManual() {
-    snap.reset();
-    heading.desativar();
-    drive.stop();
+  private boolean safeNeutral() {
+    var pad = controls.pad();
+    return controls.neutral() && !pad.getHID().getTriangleButton()
+        && !pad.getHID().getL3Button() && !pad.getHID().getR1Button();
   }
 
-  private void manual() {
-    if (!connected()) {
-      endManual();
+  private void alignAprilTag() {
+    if (tagGains.changed()) TunablePIDConstants.APRILTAG_ALIGN.applyTo(tagPid);
+    if (!vision.hasFreshAprilTag()) {
+      endAprilTagAlignment();
       return;
     }
-    double forward = -pad.getRawAxis(AXIS_FORWARD);
-    double left = -pad.getRawAxis(AXIS_STRAFE);
-    double turn = -pad.getRawAxis(AXIS_ROTATION);
-    Translation2d velocity = snap.process(forward, left).times(drive.getVelocidadeMaximaAtual());
-    double rotation = MathUtil.applyDeadband(turn, Constants.Swerve.DEADBAND_JOYSTICK);
-    double omega =
-        Math.copySign(rotation * rotation, rotation) * drive.getVelocidadeAngularMaximaAtual();
-    if (rotation != 0 || velocity.getNorm() < 1e-6) {
-      heading.desativar();
-    } else {
-      double yawRate = drive.getYawVelocityRadPerSec();
-      if (!heading.estaAtivo() && Math.abs(yawRate) <= heading.getVelocityToleranceRadS())
-        heading.segurarHeadingAtual(drive.getHeading(), yawRate);
-      if (heading.estaAtivo()) omega = heading.calcular(drive.getHeading(), yawRate);
-    }
-    drive.runVelocity(
-        ChassisSpeeds.fromFieldRelativeSpeeds(
-            velocity.getX(), velocity.getY(), omega, drive.getRotation()));
+    double omega = MathUtil.clamp(tagPid.calculate(vision.getTx(), OffsetsConstants.Limelight.TX_ALVO_GRAUS),
+        -Constants.Seguranca.ALINHAMENTO_MAX_RAD_S, Constants.Seguranca.ALINHAMENTO_MAX_RAD_S);
+    drive.rotateInPlace(omega);
   }
 
-  private static Pose pose(Pose2d p) {
-    return new Pose(new Point(p.getX(), p.getY()), p.getRotation().getRadians());
+  private void endAprilTagAlignment() {
+    tagPid.reset();
+    drive.stopImmediately();
   }
 
-  private static Pose2d marker(Point p) {
-    return new Pose2d(p.x(), p.y(), new Rotation2d());
+  private void releaseHeading() {
+    headingHold = false;
+    heading.desativar();
   }
 
-  // The 3D field needs the height of the center of each gamepiece.
-  private static Pose3d[] bolas3d(List<Pose2d> poses) {
-    return poses.stream()
-        .map(p -> new Pose3d(p.getX(), p.getY(), 0.075, new Rotation3d()))
-        .toArray(Pose3d[]::new);
+  private void zeroDriverHeading() {
+    drive.zeroHeading();
+    releaseHeading();
   }
 
-  public void observe() {
-    double now = Timer.getFPGATimestamp();
-    if (now < nextFrame) return;
-    nextFrame = now + .099;
-    map.frame(now, pose(drive.getPose()), scene.camera(pose(drive.getSimulatedGroundTruthPose())));
-    // Publish raw inputs even while an autonomous command owns the drivetrain.
-    boolean teleopConnected = connected();
-    SmartDashboard.putNumber("SGL/Controller/Forward", teleopConnected ? -pad.getRawAxis(AXIS_FORWARD) : 0);
-    SmartDashboard.putNumber("SGL/Controller/Strafe", teleopConnected ? -pad.getRawAxis(AXIS_STRAFE) : 0);
-    SmartDashboard.putNumber("SGL/Controller/Rotation", teleopConnected ? -pad.getRawAxis(AXIS_ROTATION) : 0);
-    var all = map.tracks();
-    var seen = all.stream().filter(map::visible).map(t -> marker(t.p())).toList();
-    var memory = all.stream().filter(t -> !map.visible(t)).map(t -> marker(t.p())).toList();
-    Pose2d robotPose = drive.getPose();
-    field.setRobotPose(robotPose);
-    field.getObject("Visiveis").setPoses(seen);
-    field.getObject("Memoria").setPoses(memory);
-    List<Pose2d> truth =
-        SmartDashboard.getBoolean("SGL/MostrarGabarito", true)
-            ? scene.truth().stream().map(RobotContainer::marker).toList()
-            : List.of();
-    Track t = map.get(target);
-    List<Pose2d> selected = t == null ? List.of() : List.of(marker(t.p()));
-    field.getObject("Gabarito").setPoses(truth);
-    field.getObject("Alvo").setPoses(selected);
-    // Only the active command gets a bearing line. Keep the legacy target marker for replay.
-    Track activeTarget = searching ? t : null;
-    publish2d("CameraFOV", FieldOverlay.cameraOutline(robotPose));
-    publish2d("RobotTrail", overlay.updateTrail(robotPose));
-    publish2d("MemoryHigh", all.stream()
-        .filter(item -> !map.visible(item) && item.confidence(now) >= 0.5)
-        .map(item -> marker(item.p())).toList());
-    publish2d("MemoryLow", all.stream()
-        .filter(item -> !map.visible(item) && item.confidence(now) < 0.5)
-        .map(item -> marker(item.p())).toList());
-    publish2d("TargetBearing", FieldOverlay.targetBearing(robotPose, activeTarget));
-    publish2d("ActiveTarget", activeTarget == null ? List.of() : List.of(marker(activeTarget.p())));
-    Logger.recordOutput("SGL/2D/Robot", robotPose);
-    Logger.recordOutput("SGL/2D/TargetLocked", activeTarget != null);
-    Logger.recordOutput("SGL/2D/TargetConfidence", activeTarget == null ? 0 : activeTarget.confidence(now));
-    Logger.recordOutput("SGL/2D/TargetDistance_m", activeTarget == null ? -1 : pose(robotPose).p().distance(activeTarget.p()));
-    Logger.recordOutput("SGL/2D/TargetAge_s", activeTarget == null ? -1 : now - activeTarget.seen());
-    Logger.recordOutput("SGL/Visiveis3D", bolas3d(seen));
-    Logger.recordOutput("SGL/Memoria3D", bolas3d(memory));
-    Logger.recordOutput("SGL/Alvo3D", bolas3d(selected));
-    Logger.recordOutput("SGL/Gabarito3D", bolas3d(truth));
-    SmartDashboard.putBoolean("SGL/ModoLento", drive.isModoLentoAtivo());
-    SmartDashboard.putString("SGL/Estado", status);
-    SmartDashboard.putNumber("SGL/AlvoID", target);
-    SmartDashboard.putNumber("SGL/Visiveis", seen.size());
-    SmartDashboard.putNumber("SGL/Memoria", memory.size());
-    SmartDashboard.putNumber("SGL/TempoBusca_s", elapsed);
-    SmartDashboard.putBoolean("SGL/ControleTeleop", connected());
-    double[] tracks =
-        all.stream()
-            .flatMapToDouble(
-                item ->
-                    java.util.stream.DoubleStream.of(
-                        item.id(),
-                        item.p().x(),
-                        item.p().y(),
-                        item.confidence(now),
-                        now - item.seen(),
-                        map.visible(item) ? 1 : 0))
-            .toArray();
-    SmartDashboard.putNumberArray("SGL/Mapa", tracks);
-    Logger.recordOutput("SGL/Mapa", tracks);
-    Logger.recordOutput("SGL/Estado", status);
-    Logger.recordOutput("SGL/TempoBusca_s", elapsed);
-    Logger.recordOutput("SGL/Alvo", selected.toArray(Pose2d[]::new));
-    Logger.recordOutput("SGL/Gabarito", truth.toArray(Pose2d[]::new));
-    Logger.recordOutput("SGL/Visiveis", seen.toArray(Pose2d[]::new));
-    Logger.recordOutput("SGL/Memoria", memory.toArray(Pose2d[]::new));
+  /** Called once per robot loop after the scheduler. */
+  public void atualizarRearmeSeguranca() {
+    SmartDashboard.putBoolean("Vision/LBPressed", controls.connected() && controls.pad().getHID().getL1Button());
+    SmartDashboard.putBoolean("Vision/RBPressed", controls.connected() && controls.pad().getHID().getR1Button());
+    SmartDashboard.putBoolean("Vision/SticksNeutral", controls.neutral());
+    SmartDashboard.putBoolean("Vision/LBModeAllowed", Vision.isRelocalizationModeAllowed());
+    drive.autoRearmSafety(safeNeutral());
   }
 
-  private void publish2d(String name, List<Pose2d> poses) {
-    field.getObject(name).setPoses(poses);
-    Logger.recordOutput("SGL/2D/" + name, poses.toArray(Pose2d[]::new));
+  public boolean isDriveSafetyBlocked() { return drive.isSafetyBlocked(); }
+
+  /** Simulation-only mechanism visualization, not physical motor output. */
+  public void atualizarPosesPeloControle() {
+    if (Constants.MODO_ATUAL != Constants.Mode.SIM) return;
+    var pad = controls.pad();
+    boolean enabled = DriverStation.isTeleopEnabled() && controls.connected();
+    RobotComponents.atualizarPeloControle(enabled && pad.getHID().getR2Button(),
+        enabled && pad.getHID().getL2Button(), enabled && pad.getHID().getSquareButton(), enabled && controls.hasOptionalButton(13) && pad.getHID().getPSButton());
   }
 
-  private Command seek(boolean memory) {
-    return new Command() {
-      private final Search search = new Search();
-      private double start;
-      private boolean done;
-
-      {
-        addRequirements(drive);
-      }
-
-      @Override
-      public void initialize() {
-        start = Timer.getFPGATimestamp();
-        search.begin(start, memory);
-        done = false;
-        searching = true;
-        target = 0;
-        elapsed = 0;
-      }
-
-      @Override
-      public void execute() {
-        double now = Timer.getFPGATimestamp();
-        Search.Output out = search.update(map, pose(drive.getPose()), now);
-        target = search.id();
-        elapsed = now - start;
-        status = out.phase();
-        done = out.done();
-        drive.runVelocity(new ChassisSpeeds(out.forward(), 0, out.omega()));
-      }
-
-      @Override
-      public boolean isFinished() {
-        return done;
-      }
-
-      @Override
-      public void end(boolean interrupted) {
-        drive.stopImmediately();
-        searching = false;
-        if (interrupted) status = "Cancelado";
-      }
-    };
+  public void aoIniciarAutonomo() {
+    releaseHeading();
+    localization.resetMemory();
   }
 
-  private double trialAngle;
+  public Command getAutonomousCommand() { return autonomous.selected(); }
 
-  private Command trial(boolean memory, boolean remove) {
-    return Commands.sequence(
-        Commands.waitSeconds(.6),
-        Commands.runEnd(
-                () -> drive.runVelocity(new ChassisSpeeds(0, 0, Math.copySign(1.7, trialAngle))),
-                drive::stopImmediately,
-                drive)
-            .until(
-                () -> Math.abs(drive.getPose().getRotation().getDegrees()) >= Math.abs(trialAngle))
-            .withTimeout(2.5),
-        Commands.waitSeconds(.35),
-        Commands.runOnce(
-            () -> {
-              if (remove) scene.removeFirst();
-            }),
-        seek(memory));
+  public void aoFinalizarAutonomo() {
+    drive.stopImmediately();
+    drive.limparAlvoAutonomo();
+    releaseHeading();
   }
 }

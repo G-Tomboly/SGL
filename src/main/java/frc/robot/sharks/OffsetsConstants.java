@@ -70,7 +70,7 @@ public final class OffsetsConstants {
      * already corrected. Keep this {@code false} to avoid applying the offset twice. If the robot's
      * heading is off by exactly the mounting yaw on the real robot, flip this value.
      */
-    public static final boolean APLICAR_OFFSET_NO_SOFTWARE = true;
+    public static final boolean APLICAR_OFFSET_NO_SOFTWARE = false;
 
     private Pigeon() {}
   }

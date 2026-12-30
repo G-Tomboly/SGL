@@ -146,6 +146,10 @@ public final class AutoTuning {
   /** Reads the current tuning entries from SmartDashboard, validates them and updates readbacks. */
   public static Settings lerDoDashboard() {
     Settings def = defaults();
+    if (!Constants.tuningAllowed()) {
+      publicarAplicados(def);
+      return def;
+    }
     Settings current =
         sanitize(
             SmartDashboard.getNumber(DASHBOARD + "TranslationKP", def.translationKP()),
@@ -174,7 +178,7 @@ public final class AutoTuning {
 
   /** Returns whether vision fusion should run during autonomous mode. */
   public static boolean usarVisaoNoAuto() {
-    return SmartDashboard.getBoolean(DASHBOARD + "UsarVisaoNoAuto", true);
+    return !Constants.tuningAllowed() || SmartDashboard.getBoolean(DASHBOARD + "UsarVisaoNoAuto", true);
   }
 
   private static void publicarAplicados(Settings settings) {

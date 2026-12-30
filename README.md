@@ -1,55 +1,79 @@
-# SGL — Sharks Gamepiece Localization
+# Sharks 9199 — Base de programação 2027
 
-An experimental gamepiece localization system for FRC team **Sharks 9199**.
+Framework Java da equipe para o Swerve MK4i. A ideia desta base é simples: escrever um subsistema
+uma vez, trocar a implementação de IO conforme o modo de execução e reaproveitar os mesmos
+comandos em simulação e no robô.
 
-I started this project with a simple question. If the robot has already seen a gamepiece, why should it have to search the entire field again just because it turned around?
+Partimos do Swerve da equipe e da bancada independente [Sharks Gamepiece Localization](https://github.com/G-Tomboly/SGL).
+O SGL complementa o tracking existente: mantém uma hipótese sobre onde vimos uma peça,
+mas a câmera continua sendo a fonte de verdade para aproximar o robô.
 
-SGL uses the robot's estimated field pose and camera observations to maintain a short-lived map of gamepieces. The map can guide the robot back toward a previously observed piece, but the robot must confirm it with a fresh detection before driving forward.
+> **Pré-temporada:** este projeto ainda usa WPILib, Phoenix 6, PathPlanner e o campo de 2026.
+> A branch é uma candidata a base para 2027, não um firmware homologado. Não faça deploy
+> no robô novo antes de completar o procedimento de bancada.
 
-This repository isolates the Swerve MK4i drivetrain, autonomous routines and simulated vision from our [team codebase](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e). It is a simulation-only research project, not a competition-ready robot program.
+## Começando
 
-## Getting started
+1. Instale WPILib 2026 (Java 17) e abra esta pasta com o VS Code do WPILib.
+2. Conecte o DualSense à Driver Station ou ao simulador. Porta **0**, eixos **0, 1, 3**.
+3. Linux/macOS: `./gradlew test build`; Windows: `gradlew.bat test build`.
+4. Para simular: `./gradlew simulateJava`. Arraste o controle para o slot 0 da GUI.
+5. Escolha um autônomo no dashboard ou use Teleop com o joystick.
+6. Para testar o algoritmo de memória sem dependências da FRC: `bash scripts/test-sgl.sh`.
 
-Use WPILib 2026 and its Java 17 toolchain.
+| Controle | Ação |
+| --- | --- |
+| Stick esquerdo | Translação field-relative |
+| Stick direito X | Rotação manual |
+| Cruz | Alternar modo lento/rápido |
+| Options, sticks neutros | Redefinir a frente do piloto (não reseta pose) |
+| R3 | Ativar/desativar heading hold |
+| R1, sticks soltos | TrackGamepiece + fallback SGL; soltar ou mover stick cancela |
+| Triângulo, sticks neutros | X-lock |
+| L3, sticks neutros | Alinhar com AprilTag (até 3 s) |
+| L1 | Solicitar relocalização (REAL, dentro da janela permitida) |
+| Create, sticks neutros | Rearmar segurança após recuperar as condições |
+| Círculo / Touchpad | Remover uma peça / resetar a cena SGL (SIM) |
+| D-pad, L2/R2, Quadrado/PS | Presets e comandos de visualização de mecanismos (SIM) |
 
-```bash
-bash gradlew simulateJava
-bash gradlew test
+## Organização
+
+```text
+frc.robot/
+  Main.java                 Entry point do WPILib
+  Robot.java                Lifecycle e AdvantageKit
+  TunablePID*.java          Ganhos e leitura da rede
+  generated/                Adaptadores Phoenix existentes
+  sharks/
+    Constants.java          Parâmetros do chassis, visão e segurança
+    OffsetsConstants.java   Offsets físicos medidos
+    RobotContainer.java     Composição e bindings
+    controls/               Contrato de entrada PS5
+    autonomous/             Catálogo de comandos e seleção de autos
+    commands/swerve/        Movimento manual, correção de pose e tracking
+    sgl/                    Geometria, memória, busca, IO e telemetria 2D
+    subsystems/
+      swerve/               Drive, odometria, controle, módulos e gyro
+      vision/               AprilTag, MegaTag e política de fusão
+      intake/               Espaço reservado (não implementado)
+    simulation/             Visualização de mecanismos
+    util/                   Utilitários de hardware
 ```
 
-Connect a DualSense to the simulation's **Joystick[0]**, disable Xbox-style gamepad remapping and enable Teleoperated. This project reads native raw axes **0, 1 and 3** through `CommandPS5Controller`. See the [bench guide](docs/bancada.md) for the full setup, dashboard and autonomous tests.
+## Documentação
 
-| Control | Action |
-| --- | --- |
-| Left stick | Field-relative translation (axes 0 and 1) |
-| Right stick | Rotation (axis 3) |
-| R1 (hold) | Memory-assisted search |
-| L1 (hold) | Camera-only search |
-| Triangle | Reset scenario |
-| Circle | Remove the first simulated gamepiece |
-| Cross | Toggle slow mode |
+- [Arquitetura e fluxo de execução](docs/2027/01-arquitetura.md)
+- [SGL: algoritmo, câmera e autônomo](docs/2027/02-sgl.md)
+- [Revisão crítica de constantes e decisões](docs/2027/03-auditoria.md)
+- [Bancada, testes e critérios de aceitação](docs/2027/04-validacao.md)
+- [Convenções de desenvolvimento e extensão](docs/2027/05-desenvolvimento.md)
 
-## What the simulation showed
+Documentos anteriores, calibrações, arquivos de PathPlanner, pipelines e modelos de visualização
+continuam disponíveis. Não confunda simulação de movimento com validação física do robô.
 
-My initial comparison gave 3.04 s with memory and 5.32 s without it. However, the camera-only search was limited to a lower angular velocity. I discarded that comparison for the performance claim and repeated it with both limits set to 3 rad/s.
+## Status desta revisão
 
-![Search time for eight starting angles](docs/tempos.svg)
-
-Across eight paired scenarios, mean search time was **2.945 s with SGL** and **3.3325 s without memory**, an 11.6% reduction in this particular simulation. At +60°, the camera-only routine reached a different gamepiece sooner. At −90°, the difference was just one 20 ms control cycle.
-
-The more important experiment was removing a ball after the robot had seen it. SGL turned back, failed to confirm the piece and rejected the target after 1.62 s without significant translation. That is the behavior I want to validate on the real field.
-
-These figures measure approach, not collection or scoring. The scenes, camera and noise model are simulated. The current experiment does not establish a general match-performance improvement.
-
-## Competition integration
-
-The normal autonomous route should remain responsible for reaching collection areas. PathPlanner can invoke the existing named command `TrackGamepiece` or `SGL` as a separate search step. My next design goal is to use live vision first and reserve memory as a bounded fallback, then resume the planned route if neither yields a confirmed target. The current controlled experiment compares two search strategies; it does not yet implement that complete competition policy or a Choreo integration.
-
-## Research notes
-
-- [Bench setup and telemetry](docs/bancada.md)
-- [Experiment notebook and methodology](docs/caderno.md)
-- [Raw trial results](docs/angulos.csv)
-- [Interactive replay](docs/SGL.html) — download and open locally in a browser.
-
-The controller mapping is covered by virtual joystick tests. A physical DualSense and real camera still need validation at SENAI.
+- Núcleo SGL: geometria, associação, confiança, expiração e aquisição testáveis sem HAL.
+- Build do robô: depende de GradleRIO e das bibliotecas oficiais. Verifique o CI.
+- REAL: configuração de câmera e caracterização do chassis precisam de validação em bancada.
+- 2027: trocar campo, peças, geometria, vendordeps e estratégias quando os requisitos forem liberados.

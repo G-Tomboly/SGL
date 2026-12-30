@@ -127,6 +127,7 @@ public class Drive extends SubsystemBase {
 
   // Simulated ground truth integrates physical simulated wheel velocities, never
   // fused pose.
+  private long poseRevision = 0;
   private final SimGroundTruth simulatedGroundTruth = new SimGroundTruth();
   private double lastSimulationTimestamp = Double.NaN;
   private boolean criticalSensorFault = Constants.MODO_ATUAL == Constants.Mode.REAL;
@@ -151,6 +152,7 @@ public class Drive extends SubsystemBase {
   private double firstOdometryTimestamp = Double.POSITIVE_INFINITY;
   private final TunableHolonomicController autoController = new TunableHolonomicController();
   private AutoTuning.Settings autoTuning = AutoTuning.defaults();
+  private double nextAutoTuningRead;
 
   /**
    * Creates the drive subsystem.
@@ -419,6 +421,10 @@ public class Drive extends SubsystemBase {
 
   @Override
   public void periodic() {
+    if (Constants.tuningAllowed() && Timer.getFPGATimestamp() >= nextAutoTuningRead) {
+      nextAutoTuningRead = Timer.getFPGATimestamp() + 0.20;
+      atualizarTuningAutonomo();
+    }
     // Uma tentativa a cada intervalo, fora do lock de odometria e somente
     // desabilitado.
     if (Constants.MODO_ATUAL == Constants.Mode.REAL && DriverStation.isDisabled()
@@ -542,7 +548,7 @@ public class Drive extends SubsystemBase {
     SmartDashboard.putNumber("Drive/PitchDegrees", gyroInputs.pitchDegrees);
     SmartDashboard.putNumber("Drive/RollDegrees", gyroInputs.rollDegrees);
     SmartDashboard.putString("Drive/MotivoBloqueio", faultReason.length() > 0 ? faultReason.toString()
-        : isSafetyBlocked() ? (Constants.SEGURANCA_ATIVA ? "Aguardando BACK" : "Aguardando controle neutro")
+        : isSafetyBlocked() ? (Constants.SEGURANCA_ATIVA ? "Aguardando Create" : "Aguardando controle neutro")
             : "Sem falha");
     SmartDashboard.putBoolean("Drive/GyroConnected", gyroInputs.connected);
     for (int i = 0; i < modules.length; i++) {
@@ -660,6 +666,7 @@ public class Drive extends SubsystemBase {
         poseEstimator.resetPosition(rawGyroRotation, posicoes, getPose());
         firstOdometryTimestamp = timestamp;
         rebaseOdometry = false;
+        poseRevision++;
       }
       poseEstimator.updateWithTime(timestamp, rawGyroRotation, posicoes);
       firstOdometryTimestamp = Math.min(firstOdometryTimestamp, timestamp);
@@ -804,16 +811,16 @@ public class Drive extends SubsystemBase {
 
     double[] feedforwardVolts = new double[4];
     boolean ffAllowed = plannedFF != null && DriveFeedforwardUtil.allowed(
-        Constants.Autonomo.FF_AUTONOMO_HABILITADO, auto, Math.min(powerFactor, tipFactor),
+        autoTuning.ffHabilitado(), auto, Math.min(powerFactor, tipFactor),
         Math.hypot(speeds.vxMetersPerSecond - velocidadesLimitadas.vxMetersPerSecond,
             speeds.vyMetersPerSecond - velocidadesLimitadas.vyMetersPerSecond),
         Math.abs(speeds.omegaRadiansPerSecond - velocidadesLimitadas.omegaRadiansPerSecond),
         Constants.Autonomo.FF_MAX_DIVERGENCIA_LINEAR_MPS,
         Constants.Autonomo.FF_MAX_DIVERGENCIA_ANGULAR_RAD_S, wheelDesaturated);
     if (ffAllowed) {
-      if (Constants.Autonomo.FF_KA_VOLTS_POR_MPS2 > 0) {
+      if (autoTuning.ffKaVoltsPerMps2() > 0) {
         feedforwardVolts = DriveFeedforwardUtil.calcularVolts(plannedFF.accelerationsMPSSq(),
-            Constants.Autonomo.FF_KA_VOLTS_POR_MPS2, Constants.Autonomo.FF_VOLTS_MAX, true);
+            autoTuning.ffKaVoltsPerMps2(), Constants.Autonomo.FF_VOLTS_MAX, true);
       } else {
         var motor = edu.wpi.first.math.system.plant.DCMotor.getKrakenX60(1);
         var module = Constants.Swerve.FRONT_LEFT;
@@ -863,6 +870,13 @@ public class Drive extends SubsystemBase {
     lastAutoOmega = 0.0;
   }
 
+  /** Removes inherited translation ramp state before a rotation-only vision command. */
+  public void rotateInPlace(double omegaRadPerSec) {
+    centralLimiter.reset(Translation2d.kZero);
+    autoLimiter.reset(Translation2d.kZero);
+    runVelocity(new ChassisSpeeds(0, 0, omegaRadPerSec));
+  }
+
   public void stopImmediately() {
     resetVelocityLimiters();
     for (Module module : modules)
@@ -875,7 +889,7 @@ public class Drive extends SubsystemBase {
     return Constants.MODO_ATUAL == Constants.Mode.REAL && safety.blocked();
   }
 
-  /** Modo de diagnostico: dispensa BACK, mas nao ignora falhas presentes. */
+  /** Modo de diagnostico: dispensa Create, mas nao ignora falhas presentes. */
   public void autoRearmSafety(boolean neutral) {
     if (DriverStation.isTeleopEnabled())
       safety.autoRearm(Constants.SEGURANCA_ATIVA,
@@ -943,11 +957,11 @@ public class Drive extends SubsystemBase {
     // The dashboard request itself must never interrupt an autonomous command.
     return Commands.runOnce(() -> {
       if (sysIdAllowed() && !sequence.isScheduled())
-        edu.wpi.first.wpilibj2.command.CommandScheduler.getInstance().schedule(sequence);
+        sequence.schedule();
     }).ignoringDisable(true);
   }
 
-  /** Alterna o modo de conducao a cada toque no botao A. */
+  /** Alterna o modo de conducao a cada toque no botao Cross. */
   public void alternarModoLento() {
     modoLentoAtivo = !modoLentoAtivo;
     Logger.recordOutput("Drive/ModoLentoAtivo", modoLentoAtivo);
@@ -986,26 +1000,34 @@ public class Drive extends SubsystemBase {
   }
 
   /**
-   * Resets the robot pose on the field (used by autonomous at the stDNJart of a
+   * Resets the robot pose on the field (used by autonomous at the start of a
    * path).
    *
    * @param pose the new pose
    */
   public void setPose(Pose2d pose) {
-    poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, pose);
-    firstOdometryTimestamp = Double.POSITIVE_INFINITY;
+    resetEstimatedPose(pose);
     if (Constants.MODO_ATUAL == Constants.Mode.SIM) {
       simulatedGroundTruth.reset(pose);
       lastSimulationTimestamp = Double.NaN;
     }
   }
 
+  private void resetEstimatedPose(Pose2d pose) {
+    poseRevision++;
+    poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, pose);
+    firstOdometryTimestamp = Double.POSITIVE_INFINITY;
+  }
+
+  /** Revision of the field frame. Spatial memory must not survive a discontinuity. */
+  public long getPoseRevision() { return poseRevision; }
+
   /**
    * Manual absolute pose reset from validated vision. Does not command any motor.
    */
   public void relocalizeFromVision(Pose2d pose) {
     Rotation2d before = getHeading();
-    setPose(pose);
+    resetEstimatedPose(pose);
     Rotation2d correction = getHeading().minus(before);
     // Keep the driver's existing field-relative joystick reference continuous.
     driverGyroOffset = driverGyroOffset.plus(correction);
@@ -1067,7 +1089,8 @@ public class Drive extends SubsystemBase {
       double desvioPadraoXMetros,
       double desvioPadraoYMetros,
       double desvioPadraoThetaRad) {
-    Rotation2d headingAntes = getPose().getRotation();
+    Pose2d poseBefore = getPose();
+    Rotation2d headingAntes = poseBefore.getRotation();
 
     poseEstimator.addVisionMeasurement(
         poseVisao,
@@ -1076,6 +1099,8 @@ public class Drive extends SubsystemBase {
 
     Rotation2d headingDepois = getPose().getRotation();
     Rotation2d correcaoHeading = headingDepois.minus(headingAntes);
+    if (getPose().getTranslation().getDistance(poseBefore.getTranslation()) > 0.25
+        || Math.abs(correcaoHeading.getDegrees()) > 8.0) poseRevision++;
 
     Logger.recordOutput("Odometry/VisionPose", poseVisao);
     Logger.recordOutput("Odometry/VisionHeadingCorrectionDeg", correcaoHeading.getDegrees());

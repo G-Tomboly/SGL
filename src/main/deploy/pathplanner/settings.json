@@ -15,7 +15,7 @@
   "robotMass": 20.4,
   "robotMOI": 2.491,
   "robotTrackwidth": 0.5334,
-  "driveWheelRadius": 0.0508,
+  "driveWheelRadius": 0.0482,
   "driveGearing": 6.75,
   "maxDriveSpeed": 4.2,
   "driveMotorType": "krakenX60",

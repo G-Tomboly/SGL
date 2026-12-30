@@ -10,7 +10,7 @@ public final class TunablePIDConstants {
    * Trava de competicao: com {@code false} nenhum valor e lido da rede e os ganhos compilados
    * permanecem fixos. Deixe {@code true} durante ajustes e mude para {@code false} no evento.
    */
-  public static final boolean TUNING_HABILITADO = true;
+  public static final boolean TUNING_HABILITADO = Constants.tuningAllowed();
 
   // ==================== SWERVE ====================
 
@@ -27,9 +27,6 @@ public final class TunablePIDConstants {
   public static final TunablePID SIM_STEER = new TunablePID("Sim/Steer", 8.0, 0.0, 0.0);
 
   // ==================== VISAO ====================
-
-  /** Giro para seguir a gamepiece (entrada: tx em graus, saida: rad/s). */
-  public static final TunablePID GAMEPIECE = new TunablePID("Vision/Gamepiece", 1.00, 0.0, 0.45);
 
   /** Alinhamento angular com AprilTag (entrada: tx em graus, saida: rad/s). */
   public static final TunablePID APRILTAG_ALIGN =

@@ -1,0 +1,140 @@
+# 02 — Sharks Gamepiece Localization
+
+A função que queremos no auto é recuperar uma oportunidade de coleta quando a câmera deixou de
+enxergar a peça. Guardar a posição não torna a peça estática. O mapa é um backup, e não uma rota
+de navegação correta por definição.
+
+## Medição
+
+Cada frame recebe um timestamp de captura em segundos de FPGA. Em REAL usamos a publicação
+atômica `t2d` e subtraímos as latências da câmera. A lista de detecções é usada apenas quando
+seu timestamp é próximo do frame primário. O formato de entrada do IO é:
+
+```text
+captureTimestamp = 5.120
+detections = [bearing_rad, range_m, area_percent, ...]
+```
+
+Um pacote fresco sem detecções (câmera funcionando) é diferente de uma câmera desconectada.
+Um pacote repetido não conta como nova confirmação. `range=NaN` significa que existe direção
+útil para alinhamento, mas nenhuma distância confiável.
+
+### Projeção por raio
+
+Da direção angular da câmera calculamos um raio no referencial óptico. Giramos esse raio pela
+inclinação medida e intersectamos o plano horizontal que passa pelo centro da gamepiece.
+Com componente vertical `z < 0`, a escala é `(alturaCamera - alturaCentroPeca) / (-z)`.
+Em seguida usamos a posição e yaw do suporte para transportar a leitura ao campo no instante
+da captura, não no instante em que o loop recebeu o pacote.
+
+Se a câmera não tiver calibração, o raio estiver acima do horizonte, a interseção for não finita,
+o alcance superar 5 m ou o ponto estiver fora do campo, não criamos uma hipótese.
+
+### Associação
+
+A cada frame, buscamos a hipótese mais próxima dentro de 0,35 m, evitando mais de uma atualização
+por hipótese no mesmo frame. Assim, a mesma peça observada várias vezes conserva seu ID.
+Atualizamos a coordenada com a média móvel:
+
+`p_filtrada = 0,65 * p_anterior + 0,35 * p_nova`
+
+O raio de associação deve ser medido com peças reais (duas peças muito próximas podem se misturar).
+A memória é limitada a 64 hipóteses, e cada uma expira após 15 s sem observação.
+
+### Confiança
+
+`C = min(1, hits / 3) * max(0, 1 - idade / 15)`
+
+Exemplo para uma hipótese vista em 3 frames diferentes:
+
+| Idade | Confiança |
+| --- | --- |
+| 0 s | 1,00 |
+| 3 s | 0,80 |
+| 7,5 s | 0,50 |
+| 15 s | 0,00 (removida) |
+
+Uma única observação vale no máximo 0,33; são necessários dois frames e confiança >= 0,35 para
+usar memória. Esse índice não é uma probabilidade calibrada da peça estar lá. É uma heurística
+para ordenar hipóteses e reduzir o risco de gastar tempo com observações antigas.
+
+A escolha minimiza `distância + 0,35 * abs(ângulo) + 1,5 * (1 - C)`.
+A distância está em metros; os pesos convertem os demais termos em custos comparáveis.
+Aumentar o peso angular favorece peças mais fáceis de girar; aumentar o peso de confiança favorece
+hipóteses recentes. As constantes são configuráveis em SglConfig.
+
+## Máquina de estados
+
+```mermaid
+flowchart TD
+    Start[TrackGamepiece] --> Fresh{Frame novo e recente?}
+    Fresh -- Não --> Stop[WAIT_FRAME / CAMERA_LOST: zero]
+    Fresh -- Sim --> Live{Existe alvo visível?}
+    Live -- Sim --> Align[ALIGN ou APPROACH]
+    Align --> Done{Alinhado e distância suficiente?}
+    Done -- Sim --> End[AT_TARGET]
+    Done -- Não --> Fresh
+    Live -- Não --> Memory{Memória habilitada e hipótese confiável?}
+    Memory -- Não --> No[NO_TARGET: zero]
+    Memory -- Sim --> Turn[TURN_TO_MEMORY: giro, vx=vy=0]
+    Turn --> Fresh
+    Turn --> Confirm[CONFIRM: esperar frames pós-alinhamento]
+    Confirm -->|Alvo visível| Align
+    Confirm -->|Ausência confirmada| Missing[MISSING: descartar ID, zero]
+```
+
+- Visão válida tem prioridade, mesmo quando o alvo observado não é o inicialmente memorizado.
+- A política de agrupamento original é mantida: maior quantidade em um lado, maior área nesse
+  grupo, histerese de 5 graus e desempate de área de 20%. Não é um algoritmo de trajetória.
+- Sem alcance métrico, apenas alinhamos. Com alcance, limitamos a aproximação a 1,2 m/s e
+  reduzimos em função da distância e do erro angular. Paramos aproximadamente a 0,55 m
+  do centro da câmera, com margem de 0,08 m. Isso não significa que o intake coletou a peça.
+- Sem visão, uma hipótese pode orientar um giro de até 1,4 s a no máximo 2 rad/s.
+- Exigimos frames vazios diferentes, posteriores ao alinhamento, antes de invalidar o alvo.
+  Uma câmera travada nunca confirma que a peça foi removida.
+- O comando autônomo total tem orçamento de 3 s. O teleop segue somente enquanto o R1 estiver
+  pressionado e sticks neutros, sem insistir em novos giros até nova observação ou novo acionamento.
+  Se o piloto movimentar o stick, a assistência é cancelada; ao voltar ao neutro com R1 ainda
+  pressionado, o trigger pode iniciar nova tentativa.
+- A posição real pode mudar, um obstáculo pode impedir a coleta e a origem pode sofrer correção.
+  Nesses casos abandonamos a hipótese ou paramos. Não fazemos busca cega pelo campo.
+
+## Uma câmera ou duas?
+
+O robô atual usa uma Limelight para AprilTags (pipeline 0) e gamepieces (pipeline 1).
+Com essa configuração compartilhada, o SGL só recebe peças enquanto a pipeline de detector
+está ativa. O AprilTag é restabelecido no encerramento do tracking.
+
+**Para memorizar peças durante toda a execução de um path**, precisamos de um detector dedicado
+(`limelight-gamepiece` por padrão) ou outra fonte simultânea implementando GamepieceIO.
+Só depois da calibração, defina `USE_DEDICATED_CAMERA=true` e `REAL_CALIBRATED=true`.
+A segunda câmera fica no detector e a primeira continua com AprilTags. Não existe uma segunda
+câmera fictícia em REAL. Em SIM, as duas fontes são independentes.
+
+O suporte do detector, posição e altura são diferentes do suporte de AprilTag: os valores em
+`SglConfig.REAL_CAMERA` são candidatos, não medições da equipe. Não habilite translação REAL
+até medir X, Y, yaw, altura, inclinação e centro da peça. Enquanto isso, o detector alinha por tx.
+
+## PathPlanner e Choreo
+
+Registre os comandos antes do chooser. Já ficam registrados `TrackGamepiece`, `SGL`,
+`TrackGamepieceCameraOnly` e os corretores de Path 1–4. Use o primeiro, por exemplo:
+
+```text
+Path A (coleta passiva)
+→ TrackGamepiece (sequencial, possui Drive; máximo 3 s)
+→ Path B (recomeça da posição atual conforme estratégia)
+```
+
+Não coloque como evento paralelo ao seguidor de path. Para Choreo, use as trajetórias exportadas
+compatíveis com a versão de PathPlanner/WPILib e a mesma estratégia sequencial. Não há biblioteca
+Choreo nativa nem trajetórias 2027 neste projeto.
+
+## Observabilidade
+
+No AdvantageScope 2D, selecione `SGL/2D/Robot`, `Visiveis` (verde), `Memoria` (laranja),
+`MemoryHigh`, `MemoryLow`, `CameraFOV`, `RobotTrail`, `Alvo` (vermelho) e `TargetBearing`.
+Os marcadores não representam uma rota. No SmartDashboard/Elastic:
+`SGL/Campo`, `SGL/Visiveis`, `SGL/Memoria`, `SGL/TempoBusca_s`, `SGL/AlvoID`,
+`SGL/Estado`, `SGL/CameraFresh`, `SGL/Calibrated` e `SGL/Mapa`.
+A tabela do mapa contém blocos de seis números: ID, X, Y, confiança, idade e visibilidade.
