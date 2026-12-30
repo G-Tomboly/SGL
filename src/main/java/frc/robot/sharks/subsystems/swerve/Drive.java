@@ -4,6 +4,9 @@ import static edu.wpi.first.units.Units.Degrees;
 
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.commands.PathPlannerAuto;
+import com.pathplanner.lib.path.PathPlannerPath;
+import frc.robot.sharks.autonomous.PathCorrectionTracker;
 import com.pathplanner.lib.util.PathPlannerLogging;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import edu.wpi.first.hal.FRCNetComm.tInstances;
@@ -112,6 +115,7 @@ public class Drive extends SubsystemBase {
   private boolean modoLentoAtivo = true;
 
   private Rotation2d alvoHeadingAutonomo = null;
+  private final PathCorrectionTracker correctionTracker = new PathCorrectionTracker();
 
   private Consumer<Rotation2d> headingCorrectionListener = correcao -> {
   };
@@ -303,15 +307,56 @@ public class Drive extends SubsystemBase {
         path -> {
           Logger.recordOutput("Autonomo/Trajetoria", path.toArray(new Pose2d[0]));
           arena.getObject("Trajetoria").setPoses(path);
+          if (path.isEmpty()) {
+            correctionTracker.end();
+          } else {
+            prepareCorrectionTarget(path);
+          }
         });
     PathPlannerLogging.setLogTargetPoseCallback(
         pose -> {
 
+          correctionTracker.sample(pose);
           alvoHeadingAutonomo = pose.getRotation();
           Logger.recordOutput("Autonomo/PoseAlvo", pose);
           arena.getObject("Alvo").setPose(pose);
         });
   }
+
+  /** Resolves the actual path name from the follower, including Choreo imports. */
+  private void prepareCorrectionTarget(java.util.List<Pose2d> activePath) {
+    correctionTracker.clear();
+    String name = PathPlannerAuto.currentPathName;
+    if (!DriverStation.isAutonomousEnabled() || name == null || name.isBlank()) return;
+    try {
+      PathPlannerPath path;
+      try {
+        path = PathPlannerPath.fromPathFile(name);
+      } catch (java.io.FileNotFoundException missingPath) {
+        path = PathPlannerPath.fromChoreoTrajectory(name);
+      }
+      if (path == null) return;
+      if (isRedAlliance() && !path.preventFlipping) path = path.flipPath();
+      var poses = path.getPathPoses();
+      if (poses.isEmpty() || activePath.isEmpty()) return;
+      // Refuse ambiguous names/transforms; do not guess an endpoint from a different path.
+      var goalTranslation = poses.get(poses.size() - 1).getTranslation();
+      if (goalTranslation.getDistance(activePath.get(activePath.size() - 1).getTranslation()) > 0.01)
+        return;
+      Pose2d goal = new Pose2d(goalTranslation, path.getGoalEndState().rotation());
+      correctionTracker.begin(name, goal, path.getGoalEndState().velocityMPS(), poseRevision);
+    } catch (Exception ex) {
+      DriverStation.reportWarning("CorrectPath: objetivo indisponivel para " + name + ": "
+          + ex.getMessage(), false);
+    }
+  }
+
+  /** Consumes a recently completed, zero-end-speed path exactly once. */
+  public Optional<PathCorrectionTracker.Target> takeCorrectionTarget() {
+    return correctionTracker.take(Timer.getFPGATimestamp(), poseRevision);
+  }
+
+  public void clearCorrectionTarget() { correctionTracker.clear(); }
 
   /**
    * Warns if the navigation grid and the selected AprilTag field differ
@@ -343,6 +388,7 @@ public class Drive extends SubsystemBase {
 
   /** Clears the autonomous target and Field overlays (call when auto ends). */
   public void limparAlvoAutonomo() {
+    correctionTracker.clear();
     clearAutoFeedforward();
     alvoHeadingAutonomo = null;
     arena.getObject("Trajetoria").setPoses(java.util.List.of());
@@ -382,6 +428,9 @@ public class Drive extends SubsystemBase {
       stopImmediately();
       return;
     }
+    if (!isSafetyBlocked())
+      correctionTracker.followerOutput(PathPlannerAuto.currentPathName, speeds,
+          Timer.getFPGATimestamp(), poseRevision);
     if (speeds != null)
       Logger.recordOutput("Autonomo/OmegaPathPlannerRadS", speeds.omegaRadiansPerSecond);
     runVelocity(speeds, feedforwards);
@@ -1014,6 +1063,7 @@ public class Drive extends SubsystemBase {
   }
 
   private void resetEstimatedPose(Pose2d pose) {
+    correctionTracker.clear();
     poseRevision++;
     poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, pose);
     firstOdometryTimestamp = Double.POSITIVE_INFINITY;

@@ -80,8 +80,60 @@ public final class SglCoreChecks {
     result = search.update(4.3, 4.15, List.of(), CAMERA, map);
     check(!result.done(), "duplicate frame not counted");
     result = search.update(4.45, 4.4, List.of(), CAMERA, map);
-    check(result.phase() == Phase.MISSING && result.done() && map.tracks().isEmpty(),
-        "distinct negative frames invalidate missing piece");
+    check(result.phase() == Phase.SCAN_CLOCKWISE && !result.done() && map.tracks().isEmpty()
+        && result.forward() == 0 && result.omega() < 0,
+        "distinct negative frames invalidate missing piece and start clockwise scan");
+    result = search.update(4.55, 4.50, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_CLOCKWISE && result.omega() < 0 && result.forward() == 0,
+        "empty fresh frames continue clockwise rotation without translation");
+    result = search.update(4.9, 4.50, List.of(), CAMERA, map);
+    check(result.phase() == Phase.CAMERA_LOST && result.forward() == 0 && result.omega() == 0,
+        "camera loss pauses scan immediately");
+    result = search.update(5.0, 4.95, List.of(new Detection(.10, 2, 3)), CAMERA, map);
+    check(result.phase() == Phase.APPROACH && result.forward() > 0 && result.omega() > 0,
+        "fresh gamepiece preempts clockwise scan and resumes tracking");
+
+    // Auto timeout takes precedence even during the scan.
+    search.begin(20, true, true);
+    // Use fresh observations at 19 s so the map remains eligible.
+    map = memory();
+    for (int i = 0; i < 3; i++) map.observe(19 + i * .1, CAMERA, List.of(PIECE));
+    search.update(20.1, 20.05, List.of(), CAMERA, map);
+    search.update(20.2, 20.15, List.of(), CAMERA, map);
+    result = search.update(20.45, 20.4, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_CLOCKWISE, "auto missing piece begins scan");
+    result = search.update(22.46, 22.4, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_EXHAUSTED && result.done() && result.omega() == 0,
+        "auto scan obeys its own two-second limit");
+
+    map = memory();
+    for (int i = 0; i < 3; i++) map.observe(24 + i * .1, CAMERA, List.of(PIECE));
+    search.begin(25, true, true);
+    // Delayed fresh frame leaves less scan time than the total budget.
+    search.update(26.1, 26.05, List.of(), CAMERA, map);
+    search.update(26.2, 26.15, List.of(), CAMERA, map);
+    result = search.update(26.45, 26.4, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_CLOCKWISE, "late scan begins");
+    result = search.update(28.01, 28.0, List.of(), CAMERA, map);
+    check(result.phase() == Phase.TIMEOUT && result.done() && result.omega() == 0,
+        "global autonomous timeout preempts scan");
+
+    map = memory();
+    for (int i = 0; i < 3; i++) map.observe(29 + i * .1, CAMERA, List.of(PIECE));
+    search.begin(30, true, false);
+    search.update(30.1, 30.05, List.of(), CAMERA, map);
+    search.update(30.2, 30.15, List.of(), CAMERA, map);
+    result = search.update(30.45, 30.4, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_CLOCKWISE && !result.done(), "teleop scan begins");
+    result = search.update(32.46, 32.4, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_EXHAUSTED && !result.done() && result.omega() == 0,
+        "teleop stops scanning after finite budget");
+    result = search.update(32.6, 32.55, List.of(), CAMERA, map);
+    check(result.phase() == Phase.SCAN_EXHAUSTED && result.omega() == 0,
+        "holding teleop button does not restart exhausted scan");
+    result = search.update(32.7, 32.65, List.of(PIECE), CAMERA, map);
+    check(result.phase() == Phase.APPROACH && result.forward() > 0,
+        "teleop can recover with a live frame after exhausted scan");
 
     search.begin(5, false, true);
     result = search.update(5.1, 5.05, List.of(), turned, confirmed());

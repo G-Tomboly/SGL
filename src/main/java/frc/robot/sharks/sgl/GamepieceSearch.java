@@ -6,16 +6,17 @@ import frc.robot.sharks.sgl.SglGeometry.*;
 
 /**
  * Acquisition state machine, independent of WPILib. Live detections always win. A remembered
- * point can request a bounded rotation, but never a blind drive or an unrestricted scan.
+ * point can request a bounded rotation. Only confirmed absence permits a clockwise scan.
  */
 public final class GamepieceSearch {
   public enum Phase { WAIT_FRAME, ALIGN, APPROACH, TURN_TO_MEMORY, CONFIRM, NO_TARGET,
-    MISSING, TIMEOUT, CAMERA_LOST, ALIGNED, AT_TARGET }
+    SCAN_CLOCKWISE, SCAN_EXHAUSTED, TIMEOUT, CAMERA_LOST, ALIGNED, AT_TARGET }
   public record Output(double forward, double omega, Phase phase, boolean done, int targetId) {}
 
   private double start;
   private double memoryStarted;
   private double alignedAt;
+  private double scanStarted;
   private double lastConfirmFrame;
   private int confirmationFrames;
   private int lock;
@@ -30,6 +31,7 @@ public final class GamepieceSearch {
     lock = 0;
     clearConfirmation();
     memoryStarted = Double.NaN;
+    scanStarted = Double.NaN;
     previousSide = 0;
   }
 
@@ -61,6 +63,7 @@ public final class GamepieceSearch {
     if (live != null) {
       lock = 0;
       memoryStarted = Double.NaN;
+      scanStarted = Double.NaN;
       clearConfirmation();
       double angle = live.bearing();
       double omega = turn(angle);
@@ -79,6 +82,9 @@ public final class GamepieceSearch {
     }
 
     if (!useMemory) return output(0, 0, Phase.NO_TARGET, false);
+    // Live detection was evaluated above. Do not select another memory or reset this timer
+    // on an empty frame: the scan has a single finite budget.
+    if (Double.isFinite(scanStarted)) return scanClockwise(now);
     if (lock == 0 && !Double.isFinite(memoryStarted)) {
       GamepieceMemory.Track choice = memory.best(camera, now);
       if (choice == null) return output(0, 0, Phase.NO_TARGET, false);
@@ -103,12 +109,21 @@ public final class GamepieceSearch {
       if (confirmationFrames >= 2 && now - alignedAt >= SglConfig.CONFIRM_TIMEOUT_S) {
         memory.forget(lock);
         lock = 0;
-        return output(0, 0, Phase.MISSING, finishOnTarget);
+        scanStarted = now;
+        return scanClockwise(now);
       }
       return output(0, 0, Phase.CONFIRM, false);
     }
     clearConfirmation();
     return output(0, turn(angle), Phase.TURN_TO_MEMORY, false);
+  }
+
+  private Output scanClockwise(double now) {
+    if (now - scanStarted >= SglConfig.CLOCKWISE_SCAN_TIMEOUT_S)
+      return output(0, 0, Phase.SCAN_EXHAUSTED, finishOnTarget);
+    // WPILib yaw is CCW-positive. Negative omega turns clockwise.
+    return output(0, -Math.min(SglConfig.CLOCKWISE_SCAN_RAD_S, SglConfig.MAX_TURN_RAD_S),
+        Phase.SCAN_CLOCKWISE, false);
   }
 
   Detection selectLive(List<Detection> valid) {

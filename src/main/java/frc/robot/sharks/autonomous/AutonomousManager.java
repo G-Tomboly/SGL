@@ -22,10 +22,7 @@ public final class AutonomousManager {
   private final SendableChooser<Command> chooser;
 
   public AutonomousManager(Drive drive, Vision vision, GamepieceLocalization localization) {
-    for (int i = 1; i <= 4; i++) {
-      String name = "Path " + i;
-      NamedCommands.registerCommand("Corrigir " + name, new DriveToPose(drive, name));
-    }
+    NamedCommands.registerCommand("CorrectPath", new DriveToPose(drive));
     NamedCommands.registerCommand("TrackGamepiece", acquisition(drive, vision, localization, true));
     NamedCommands.registerCommand("SGL", acquisition(drive, vision, localization, true));
     NamedCommands.registerCommand("TrackGamepieceCameraOnly",

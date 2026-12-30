@@ -80,7 +80,9 @@ flowchart TD
     Turn --> Fresh
     Turn --> Confirm[CONFIRM: esperar frames pós-alinhamento]
     Confirm -->|Alvo visível| Align
-    Confirm -->|Ausência confirmada| Missing[MISSING: descartar ID, zero]
+    Confirm -->|Ausência confirmada| Scan[SCAN_CLOCKWISE: descartar ID, girar no sentido horário]
+    Scan -->|Alvo visível| Align
+    Scan -->|Tempo esgotado| Exhausted[SCAN_EXHAUSTED: zero]
 ```
 
 - Visão válida tem prioridade, mesmo quando o alvo observado não é o inicialmente memorizado.
@@ -92,12 +94,17 @@ flowchart TD
 - Sem visão, uma hipótese pode orientar um giro de até 1,4 s a no máximo 2 rad/s.
 - Exigimos frames vazios diferentes, posteriores ao alinhamento, antes de invalidar o alvo.
   Uma câmera travada nunca confirma que a peça foi removida.
+- Após confirmar a ausência, apagamos a hipótese e iniciamos uma varredura horária no lugar
+  (omega negativo, até 2 rad/s, por no máximo 2 s). Uma detecção recente interrompe o giro
+  imediatamente e retoma o tracking; sem câmera recente, a velocidade volta a zero. A varredura
+  não começa se nenhuma hipótese foi escolhida, nem se o robô apenas não conseguiu alinhar.
+  Não reiniciamos o temporizador da varredura em cada frame vazio.
 - O comando autônomo total tem orçamento de 3 s. O teleop segue somente enquanto o R1 estiver
-  pressionado e sticks neutros, sem insistir em novos giros até nova observação ou novo acionamento.
+  pressionado e sticks neutros. Após esgotar a varredura, não insistimos até nova observação ou novo acionamento.
   Se o piloto movimentar o stick, a assistência é cancelada; ao voltar ao neutro com R1 ainda
   pressionado, o trigger pode iniciar nova tentativa.
 - A posição real pode mudar, um obstáculo pode impedir a coleta e a origem pode sofrer correção.
-  Nesses casos abandonamos a hipótese ou paramos. Não fazemos busca cega pelo campo.
+  Nesses casos abandonamos a hipótese ou paramos. Não transladamos sem visão; a única busca sem alvo visível é o giro local limitado após ausência confirmada.
 
 ## Uma câmera ou duas?
 
@@ -118,14 +125,21 @@ até medir X, Y, yaw, altura, inclinação e centro da peça. Enquanto isso, o d
 ## PathPlanner e Choreo
 
 Registre os comandos antes do chooser. Já ficam registrados `TrackGamepiece`, `SGL`,
-`TrackGamepieceCameraOnly` e os corretores de Path 1–4. Use o primeiro, por exemplo:
+`TrackGamepieceCameraOnly` e um único corretor `CorrectPath`. Use, por exemplo:
 
 ```text
-Path A (coleta passiva)
+Path A (coleta passiva, velocidade final zero)
+→ CorrectPath (opcional, imediatamente após Path A)
 → TrackGamepiece (sequencial, possui Drive; máximo 3 s)
 → Path B (recomeça da posição atual conforme estratégia)
 ```
 
+O `CorrectPath` consome a meta planejada do último path concluído normalmente, com
+velocidade final zero. A referência vem do path efetivamente carregado e da transformação da
+aliança. A confirmação de término usa a saída zero normal de FollowPathCommand 2026.1.2 e
+uma última amostra próxima da meta. O corretor deve ser o próximo bloco sequencial (janela de
+1 s); sem meta válida, com path cancelado, pose redefinida ou meta já consumida, não move.
+Choreo importado pelo PathPlanner usa o mesmo contrato, ainda sujeito a ensaio de integração.
 Não coloque como evento paralelo ao seguidor de path. Para Choreo, use as trajetórias exportadas
 compatíveis com a versão de PathPlanner/WPILib e a mesma estratégia sequencial. Não há biblioteca
 Choreo nativa nem trajetórias 2027 neste projeto.

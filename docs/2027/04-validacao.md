@@ -39,6 +39,9 @@ sem esconder falhas no algoritmo.
 | Heading | R3, transladar e comandar giro | preserva heading enquanto permitido; piloto tem prioridade |
 | SGL direto | peça dentro do FOV, R1 | ALIGN/APPROACH, sem salto de lado ou movimento lateral indevido |
 | SGL memória | peça observada, girar fora do FOV, R1 | só giro enquanto não há nova detecção; câmera volta a comandar |
+| SGL peça removida | após alinhar com a memória, confirmar frames vazios | ID apagado, giro horário máximo 2 s, zero translação; detecção interrompe giro |
+| CorrectPath | AutoSquare, quatro segmentos com mesmo Named Command | cada término usa a pose própria; não repete meta antiga; espelha corretamente na aliança vermelha |
+| CorrectPath sem meta | chamar antes de qualquer path ou após interrupção/espera > 1 s | não solicita movimento |
 | Câmera apenas | chooser SGL Camera only | não gira por memória |
 | Peça retirada | chooser SGL Piece removed | ao reconfirmar, remove hipótese e termina; se outra peça aparece, visão tem prioridade |
 | Reset | reposicionar no começo de auto | mapa antigo é limpo |

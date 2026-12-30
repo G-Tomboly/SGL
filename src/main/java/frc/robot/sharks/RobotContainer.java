@@ -171,6 +171,7 @@ public final class RobotContainer {
   }
 
   public void aoIniciarAutonomo() {
+    drive.clearCorrectionTarget();
     releaseHeading();
     localization.resetMemory();
   }

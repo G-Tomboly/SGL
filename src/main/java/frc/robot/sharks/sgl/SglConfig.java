@@ -18,6 +18,10 @@ public final class SglConfig {
   public static final double SEARCH_TIMEOUT_S = 3.0;
   public static final double MEMORY_TURN_TIMEOUT_S = 1.4;
   public static final double CONFIRM_TIMEOUT_S = 0.30;
+  // A confirmed missing piece permits one local scan, never translation. The global auto
+  // timeout still wins; holding R1 in teleop does not restart an exhausted scan.
+  public static final double CLOCKWISE_SCAN_TIMEOUT_S = 2.0;
+  public static final double CLOCKWISE_SCAN_RAD_S = 2.0;
   public static final double ALIGN_TOLERANCE_RAD = Math.toRadians(4);
   public static final double MAX_APPROACH_ANGLE_RAD = Math.toRadians(20);
   public static final double MAX_APPROACH_MPS = 1.2;

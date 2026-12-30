@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Alta | TrackGamepiece deslocava pelo -Y, embora a nova frente seja a da câmera. | Velocidade projetada de acordo com o yaw do detector; +X no cenário frontal. |
 | Alta | VisionIOSim não fornecia nenhuma peça; R1 desabilitado no SIM. | Detector SIM independente com ruído, atraso, cena e R1 comum a REAL/SIM. |
-| Alta | SGL de bancada girava às cegas quando não havia memória. | Sem alvo ou câmera fresca, saída zero; no máximo giro para hipótese existente. |
+| Alta | SGL de bancada girava às cegas quando não havia memória. | Sem câmera fresca, saída zero; busca por memória e varredura horária limitada somente após ausência confirmada. |
 | Alta | Memória armazenava posição sem mecanismo explícito de revisão da origem. | Revisão de pose limpa mapa; amostra pose no instante da captura. |
 | Alta | Configuração do Pigeon aplicava yaw por hardware e também por software. | Software desativado por padrão, sem dupla correção. Offsets individuais preservados. |
 | Alta | Feedforward extra vinha de constante apesar de tuning indicar outro valor. | Snapshot de tuning aplicado ao cálculo; default desativado até caracterização. |
