@@ -16,6 +16,8 @@ import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.sharks.commands.swerve.DriveToPose;
 import frc.robot.sharks.sgl.*;
+import frc.robot.sharks.subsystems.swerve.control.SnapController;
+import frc.robot.sharks.subsystems.swerve.control.HeadingController;
 import frc.robot.sharks.subsystems.swerve.Drive;
 import java.util.*;
 import org.littletonrobotics.junction.Logger;
@@ -29,6 +31,8 @@ public final class RobotContainer {
   private final Scene scene = new Scene();
   private final Field2d field = new Field2d();
   private final SendableChooser<Command> autos;
+  private final SnapController snap = new SnapController();
+  private final HeadingController heading = new HeadingController();
   private double nextFrame;
   private String status;
   private int target;
@@ -40,7 +44,7 @@ public final class RobotContainer {
     SmartDashboard.putBoolean("SGL/MostrarGabarito", true);
     SmartDashboard.putNumber("SGL/GiroInicialGraus", 115);
     reset();
-    drive.setDefaultCommand(Commands.run(this::manual, drive));
+    drive.setDefaultCommand(Commands.runEnd(this::manual, this::endManual, drive));
     Trigger ps5 = new Trigger(() -> connected() && !xbox());
     Trigger xboxMode = new Trigger(() -> connected() && xbox());
     Trigger memory = ps5.and(pad.R1()).or(xboxMode.and(xboxPad.rightBumper()));
@@ -101,23 +105,35 @@ public final class RobotContainer {
         && DriverStation.getStickAxisCount(DRIVER_PORT) >= (xbox() ? 5 : 3);
   }
 
-  private double axis(double value) {
-    return MathUtil.applyDeadband(value, .10);
+  private void endManual() {
+    snap.reset();
+    heading.desativar();
+    drive.stop();
   }
 
   private void manual() {
     if (!connected()) {
-      drive.stop();
+      endManual();
       return;
     }
-    double speed = drive.getVelocidadeMaximaAtual();
-    drive.runVelocity(
-        ChassisSpeeds.fromFieldRelativeSpeeds(
-            -axis(xbox() ? xboxPad.getLeftY() : pad.getLeftY()) * speed,
-            -axis(xbox() ? xboxPad.getLeftX() : pad.getLeftX()) * speed,
-            -axis(xbox() ? xboxPad.getRightX() : pad.getRightX())
-                * drive.getVelocidadeAngularMaximaAtual(),
-            drive.getPose().getRotation()));
+    boolean mapped = xbox();
+    // Sharks 53f387e: frente, lateral e giro no DualSense nativo.
+    double forward = mapped ? -xboxPad.getLeftY() : -pad.getRawAxis(1);
+    double left = mapped ? -xboxPad.getLeftX() : -pad.getRawAxis(0);
+    double turn = mapped ? -xboxPad.getRightX() : -pad.getRawAxis(2);
+    Translation2d velocity = snap.process(forward, left).times(drive.getVelocidadeMaximaAtual());
+    double rotation = MathUtil.applyDeadband(turn, Constants.Swerve.DEADBAND_JOYSTICK);
+    double omega = Math.copySign(rotation * rotation, rotation) * drive.getVelocidadeAngularMaximaAtual();
+    if (rotation != 0 || velocity.getNorm() < 1e-6) {
+      heading.desativar();
+    } else {
+      double yawRate = drive.getYawVelocityRadPerSec();
+      if (!heading.estaAtivo() && Math.abs(yawRate) <= heading.getVelocityToleranceRadS())
+        heading.segurarHeadingAtual(drive.getHeading(), yawRate);
+      if (heading.estaAtivo()) omega = heading.calcular(drive.getHeading(), yawRate);
+    }
+    drive.runVelocity(ChassisSpeeds.fromFieldRelativeSpeeds(
+        velocity.getX(), velocity.getY(), omega, drive.getRotation()));
   }
 
   private static Pose pose(Pose2d p) {

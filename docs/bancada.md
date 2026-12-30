@@ -57,3 +57,7 @@ SGL_REPLAY=1 bash gradlew test --tests frc.robot.SglSimulationTest --rerun-tasks
 O [replay](SGL.html) é um HTML independente que funciona localmente no navegador depois do download. O GitHub exibe o código na página do arquivo. As cinco gravações vêm do ensaio de +115°, com uma amostra a cada 100 ms e coordenadas arredondadas. A gravação termina no primeiro estado final ou ao atingir 15 s. O gabarito usa a disposição fixa definida em [Scene.java](../src/main/java/frc/robot/sharks/sgl/Scene.java).
 
 O modo Pilotar livremente é uma demonstração cinemática simplificada com WASD, Q/E e espaço ou analógicos e R1. Ele usa posição ideal, IDs fixos e seleção por proximidade. Os números da pesquisa vêm exclusivamente dos testes Java.
+
+Voltei no [commit do PS5](https://github.com/sharks9199/Swerve-MK4i/commit/53f387e617d00db1a697a0a50ca46478c0c5d50f) pra conferir os analógicos. A ordem já era a mesma. O que tinha ficado de fora no SGL era a curva cúbica da translação, o giro quadrático e a referência do piloto por aliança. Mantive o SnapController e os limites atuais da base.
+
+Na porta 0, com o perfil nativo, frente usa −Axis[1], esquerda −Axis[0] e giro anti-horário −Axis[2]. Se o analógico direito mexer no Axis[4] com Map gamepad ativo, o perfil correspondente é SGL/MapeamentoXbox ligado. A numeração depende do driver.
