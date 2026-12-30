@@ -116,6 +116,13 @@ public final class RobotContainer {
     return new Pose2d(p.x(), p.y(), new Rotation2d());
   }
 
+  // O 3D Field precisa da altura do centro da bola pra liberar Game Piece.
+  private static Pose3d[] bolas3d(List<Pose2d> poses) {
+    return poses.stream()
+        .map(p -> new Pose3d(p.getX(), p.getY(), 0.075, new Rotation3d()))
+        .toArray(Pose3d[]::new);
+  }
+
   public void observe() {
     double now = Timer.getFPGATimestamp();
     if (now < nextFrame) return;
@@ -127,14 +134,16 @@ public final class RobotContainer {
     field.setRobotPose(drive.getPose());
     field.getObject("Visiveis").setPoses(seen);
     field.getObject("Memoria").setPoses(memory);
-    field
-        .getObject("Gabarito")
-        .setPoses(
-            SmartDashboard.getBoolean("SGL/MostrarGabarito", true)
-                ? scene.truth().stream().map(RobotContainer::marker).toList()
-                : List.of());
+    List<Pose2d> truth = SmartDashboard.getBoolean("SGL/MostrarGabarito", true)
+        ? scene.truth().stream().map(RobotContainer::marker).toList() : List.of();
     Track t = map.get(target);
-    field.getObject("Alvo").setPoses(t == null ? List.of() : List.of(marker(t.p())));
+    List<Pose2d> selected = t == null ? List.of() : List.of(marker(t.p()));
+    field.getObject("Gabarito").setPoses(truth);
+    field.getObject("Alvo").setPoses(selected);
+    Logger.recordOutput("SGL/Visiveis3D", bolas3d(seen));
+    Logger.recordOutput("SGL/Memoria3D", bolas3d(memory));
+    Logger.recordOutput("SGL/Alvo3D", bolas3d(selected));
+    Logger.recordOutput("SGL/Gabarito3D", bolas3d(truth));
     SmartDashboard.putString("SGL/Estado", status);
     SmartDashboard.putNumber("SGL/AlvoID", target);
     SmartDashboard.putNumber("SGL/Visiveis", seen.size());
