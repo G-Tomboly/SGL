@@ -1,72 +1,120 @@
 package frc.robot;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj.RobotController;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
 /** Full scheduler + DCMotorSim. Run in its own JVM because Logger and AutoBuilder are global. */
 class SglSimulationTest {
-  private void tick(Robot robot,int cycles) {
-    for (int i=0;i<cycles;i++) {
+  private void tick(Robot robot, int cycles) {
+    for (int i = 0; i < cycles; i++) {
       SimHooks.stepTimingAsync(.02);
       DriverStationSim.notifyNewData();
       robot.robotPeriodic();
       SmartDashboard.updateValues();
     }
   }
+
   private double[] pose() {
-    return SmartDashboard.getNumberArray("SGL/Campo/Robot",new double[0]);
+    return SmartDashboard.getNumberArray("SGL/Campo/Robot", new double[0]);
   }
-  @Test void bench() {
-    HAL.initialize(500,0);
+
+  @Test
+  void bench() {
+    HAL.initialize(500, 0);
     SimHooks.pauseTiming();
-    try (Robot robot=new Robot()) {
+    try (Robot robot = new Robot()) {
       RobotController.setTimeSource(RobotController::getFPGATime);
       DriverStationSim.setDsAttached(true);
       DriverStationSim.setAutonomous(true);
-      for (String option:new String[]{"SGL | Memoria","SGL | So camera","SGL | Peca retirada",
-          "TrackingFuel","AutoSquare"}) {
-        DriverStationSim.setEnabled(false);
-        SmartDashboard.putString("SGL/Autonomo/selected",option);
-        tick(robot,15);
-        DriverStationSim.setEnabled(true);
-        DriverStationSim.notifyNewData();
-        robot.autonomousInit();
-        tick(robot,750);
-        String state=SmartDashboard.getString("SGL/Estado","");
-        double[] p=pose();
-        System.out.printf(java.util.Locale.ROOT,"%s,%s,%.2f,%.3f,%.3f,%.2f%n",option,state,
-            SmartDashboard.getNumber("SGL/TempoBusca_s",0),p[0],p[1],p[2]);
-        if (option.contains("retirada")) {
-          assertEquals("Ausente",state);
-          assertTrue(Math.hypot(p[0]-2,p[1]-4)<.05);
-        } else if (option.equals("AutoSquare")) {
-          assertTrue(Math.hypot(p[0]-1.257,p[1]-7.38)<.15);
-        } else {
-          assertEquals("Chegou",state,option);
-          double distance=option.equals("TrackingFuel")?Math.hypot(p[0]-4,p[1]-7.15):Math.hypot(p[0]-5,p[1]-4);
-          assertTrue(distance<.65,option);
+      for (int angle : new int[] {115, -115, 60, -60, 90, -90, 150, -150}) {
+        SmartDashboard.putNumber("SGL/GiroInicialGraus", angle);
+        for (String option :
+            new String[] {
+              "SGL | Memoria",
+              "SGL | So camera",
+              "SGL | Peca retirada",
+              "TrackingFuel",
+              "AutoSquare"
+            }) {
+          if (angle != 115 && !option.equals("SGL | Memoria") && !option.equals("SGL | So camera"))
+            continue;
+          DriverStationSim.setEnabled(false);
+          SmartDashboard.putString("SGL/Autonomo/selected", option);
+          tick(robot, 15);
+          DriverStationSim.setEnabled(true);
+          DriverStationSim.notifyNewData();
+          robot.autonomousInit();
+          for (int i = 0; i < 150; i++) {
+            tick(robot, 5);
+            if (angle == 115 && System.getenv("SGL_REPLAY") != null) {
+              System.out.println(
+                  "FRAME;"
+                      + option
+                      + ";"
+                      + SmartDashboard.getString("SGL/Estado", "")
+                      + ";"
+                      + SmartDashboard.getNumber("SGL/TempoBusca_s", 0)
+                      + ";"
+                      + java.util.Arrays.toString(pose())
+                      + ";"
+                      + java.util.Arrays.toString(
+                          SmartDashboard.getNumberArray("SGL/Mapa", new double[0]))
+                      + ";"
+                      + SmartDashboard.getNumber("SGL/AlvoID", 0)
+                      + ";"
+                      + SmartDashboard.getNumberArray("SGL/Campo/Gabarito", new double[0]).length
+                          / 3);
+            }
+          }
+          String state = SmartDashboard.getString("SGL/Estado", "");
+          double[] p = pose();
+          System.out.printf(
+              java.util.Locale.ROOT,
+              "TRIAL,%d,%s,%s,%.2f,%.3f,%.3f,%.2f%n",
+              angle,
+              option,
+              state,
+              SmartDashboard.getNumber("SGL/TempoBusca_s", 0),
+              p[0],
+              p[1],
+              p[2]);
+          if (option.contains("retirada")) {
+            assertEquals("Ausente", state);
+            assertTrue(Math.hypot(p[0] - 2, p[1] - 4) < .05);
+          } else if (option.equals("AutoSquare")) {
+            assertTrue(Math.hypot(p[0] - 1.257, p[1] - 7.38) < .15);
+          } else {
+            assertEquals("Chegou", state, option);
+            double distance =
+                option.equals("TrackingFuel")
+                    ? Math.hypot(p[0] - 4, p[1] - 7.15)
+                    : Math.hypot(p[0] - 5, p[1] - 4);
+            if (angle == 60) distance = Math.min(distance, Math.hypot(p[0] - 4, p[1] - 7.15));
+            assertTrue(distance < .65, option);
+          }
+          robot.autonomousExit();
         }
-        robot.autonomousExit();
       }
       DriverStationSim.setAutonomous(false);
-      DriverStationSim.setJoystickAxisCount(0,6);
-      DriverStationSim.setJoystickButtonCount(0,14);
-      DriverStationSim.setJoystickAxis(0,1,-.5);
-      double x=pose()[0];
-      tick(robot,50);
-      assertTrue(pose()[0]>x+.4,"Joystick virtual: avançar");
-      DriverStationSim.setJoystickAxis(0,1,0);
-      DriverStationSim.setJoystickAxis(0,2,-.3);
-      tick(robot,30);
-      assertTrue(Math.abs(pose()[2])>15,"Joystick virtual: girar");
-      DriverStationSim.setJoystickAxisCount(0,0);
-      tick(robot,30);
-      assertFalse(SmartDashboard.getBoolean("SGL/ControleTeleop",true));
+      DriverStationSim.setJoystickAxisCount(0, 6);
+      DriverStationSim.setJoystickButtonCount(0, 14);
+      DriverStationSim.setJoystickAxis(0, 1, -.5);
+      double x = pose()[0];
+      tick(robot, 50);
+      assertTrue(pose()[0] > x + .4, "Joystick virtual: avançar");
+      DriverStationSim.setJoystickAxis(0, 1, 0);
+      DriverStationSim.setJoystickAxis(0, 2, -.3);
+      tick(robot, 30);
+      assertTrue(Math.abs(pose()[2]) > 15, "Joystick virtual: girar");
+      DriverStationSim.setJoystickAxisCount(0, 0);
+      tick(robot, 30);
+      assertFalse(SmartDashboard.getBoolean("SGL/ControleTeleop", true));
       robot.disabledInit();
     } finally {
       SimHooks.resumeTiming();

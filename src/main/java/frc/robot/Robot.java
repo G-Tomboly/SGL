@@ -17,24 +17,36 @@ public class Robot extends LoggedRobot {
     Logger.addDataReceiver(new NT4Publisher());
     Logger.addDataReceiver(new WPILOGWriter());
     Logger.start();
-    lab=new RobotContainer();
+    lab = new RobotContainer();
   }
-  @Override public void robotPeriodic() {
+
+  @Override
+  public void robotPeriodic() {
     lab.observe();
     CommandScheduler.getInstance().run();
   }
-  @Override public void autonomousInit() {
+
+  @Override
+  public void autonomousInit() {
     lab.reset();
-    auto=lab.autonomous();
-    if (auto!=null) CommandScheduler.getInstance().schedule(auto);
+    auto = lab.autonomous();
+    if (auto != null) CommandScheduler.getInstance().schedule(auto);
   }
-  @Override public void autonomousExit() {
-    if (auto!=null) auto.cancel();
+
+  @Override
+  public void autonomousExit() {
+    if (auto != null) auto.cancel();
     lab.stop();
   }
-  @Override public void disabledInit() {
+
+  @Override
+  public void disabledInit() {
     CommandScheduler.getInstance().cancelAll();
     lab.stop();
   }
-  @Override public void testInit() { disabledInit(); }
+
+  @Override
+  public void testInit() {
+    disabledInit();
+  }
 }

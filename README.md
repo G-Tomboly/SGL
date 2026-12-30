@@ -1,49 +1,42 @@
 # SGL · Sharks Gamepiece Localization
+**Sharks 9199 · Swerve MK4i · 30 de dezembro de 2026**
 
-Laboratório de simulação da Sharks 9199. O Swerve MK4i procura peças já vistas mesmo quando estão fora da câmera. A memória orienta o giro. Uma nova detecção libera a aproximação. Não há coleta física, intake ou elevador.
+Bom, a ideia toda começou com uma coisa que me incomodava no jeito de buscar uma peça. Imagina que eu tô pilotando, passo por uma bola e viro o robô pra fazer outra coisa. Dois segundos depois quero pegar aquela mesma bola. Eu lembro onde ela tava. Por que o robô precisa procurar tudo de novo? kkk
 
-Base: [sharks9199/Swerve-MK4i, revisão c1da5c4](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e). Mantidos os módulos DCMotorSim, odometria, ganhos, PathPlanner e AdvantageKit da equipe. O ponto de entrada recusa execução no roboRIO.
+O Swerve já tem uma estimativa de onde ele está na arena. Se eu sei a posição do robô e consigo estimar a distância e o ângulo da bola quando a câmera vê ela, dá pra guardar a posição da bola também. A parte que eu queria testar era se isso ia economizar tempo depois que ela saísse da imagem.
 
-## Rodar no computador
+Como tô longe do SENAI e do notebook que uso lá, separei o [código da Sharks](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e) e deixei só o que precisava pra movimentar o Swerve e testar os autônomos. A câmera e as peças dessa versão são simuladas.
 
-1. Abra a raiz do projeto no VS Code da WPILib 2026 com Java 17. Conecte o DualSense por USB. A primeira execução precisa baixar dependências.
-2. Execute **WPILib: Simulate Robot Code** com **Sim GUI** ou use `bash gradlew simulateJava` no Linux e `.\gradlew.bat simulateJava` no Windows.
-3. Em **System Joysticks**, arraste o controle para **Robot Joysticks 0**. Verifique os eixos antes de habilitar. No simulador use aliança azul e DS Attached. Se usar a Driver Station externa, configure a porta nela.
-4. Abra o painel NetworkTables em localhost no Elastic ou Glass. Em SmartDashboard, use **SGL/Campo** como Field2d e **SGL/Autonomo** como SendableChooser. O campo **Arena** da Sharks mostra o trajeto do PathPlanner. Em AdvantageScope conecte a localhost ou abra o arquivo .wpilog de logs.
-5. Em **Teleoperated**, use o analógico esquerdo para translação relativa ao campo e o direito para girar. Para reproduzir testes sem controle físico, selecione a rotina enquanto desabilitado e mude para **Autonomous**. Desabilite antes de trocar de rotina.
+## O primeiro resultado ficou bom demais
 
-| Ação | DualSense nativo | Mapeamento Xbox |
-|---|---|---|
-| Translação e giro | eixos 0, 1 e 2 | eixos 0, 1 e 4 |
-| Segurar R1 para SGL | 6 | 6 |
-| Segurar L1 para varredura | 5 | 5 |
-| Triângulo reinicia cenário | 4 | 4 |
-| Círculo retira a primeira peça | 3 | 2 |
-| Cruz alterna velocidade | 2 | 1 |
+No primeiro teste, o robô olhou pra bola, girou uns 115° pra esquerda e recebeu o comando de busca. Com a memória, levou **3,04 s**. Só procurando com a câmera, **5,32 s**.
 
-Ative **SGL/MapeamentoXbox** se o controle estiver normalizado como Xbox. Os índices podem mudar de acordo com o driver. Ao soltar R1 ou L1 o comando é cancelado e o piloto retoma o controle. Para testar a ausência, retire a peça antes de segurar R1.
+Ia ser um número bem bonito pra levar pros técnicos. Só que tinha um detalhe bem conveniente pro SGL kkk. A busca pela câmera estava limitada a 1,25 rad/s e o SGL podia girar a 3 rad/s. Quanto daquele tempo era só o robô girando mais devagar?
 
-## Demonstração de 1 minuto
+Igualei o limite em 3 rad/s e rodei de novo. A câmera caiu pra **3,70 s**. O SGL continuou em **3,04 s**. Dos 2,28 s de diferença que apareceram inicialmente, sobraram 0,66 s. É esse segundo teste que eu considero pra comparação.
 
-Comece em (2,4) olhando para a peça (5,4). Mostre a peça em Visiveis. Gire cerca de 120° para a esquerda e observe a mudança para Memoria. Segure R1. Mostre Estado, AlvoID e TempoBusca_s. O robô gira, volta a ver a peça e aproxima-se. Repita retirando a peça enquanto estiver fora da visão. Mostre que o robô não avança para uma posição antiga.
+## E se eu virar pro outro lado?
 
-Os três ensaios SGL automatizam a observação inicial, o giro e a busca. **TrackingFuel** executa GoForward e chama o SGL. **AutoSquare** percorre os quatro lados com correção final. Para um novo auto, use o comando nomeado **SGL** após um trajeto no PathPlanner. As peças são fixas no campo azul. TrackingFuel também aceita o nome legado TrackGamepiece.
+A varredura da câmera sempre começa no sentido anti-horário. Então, dependendo do lado pra onde eu virar o robô antes da busca, ela pode dar quase uma volta inteira ou encontrar a bola logo de cara. Resolvi testar os dois sentidos.
 
-## Evidência de simulação
+![Tempo de busca por ângulo inicial em oito pares de simulações](docs/tempos.svg)
 
-Execute `bash gradlew test --tests frc.robot.SglSimulationTest --rerun-tasks` para repetir o ensaio ou `bash gradlew test` para a suíte. No Windows substitua bash gradlew por .\gradlew.bat. [Registro de uma execução](docs/ensaio.csv) com HAL, passo de 20 ms e módulos simulados. O teste chama o scheduler diretamente e usa o relógio FPGA simulado. O tempo começa após o giro inicial e termina ao atender o critério de aproximação ou rejeição.
+Em +90°, a diferença foi de 0,98 s. Em −90°, **0,02 s**. Isso dá um ciclo do código. Eu trataria esse segundo caso como empate.
 
-| Ensaio | Tempo de busca | Resultado |
-|---|---:|---|
-| Memória | 3,04 s | Aproximou |
-| Só câmera | 3,70 s | Aproximou |
-| Peça retirada | 1,62 s | Rejeitou sem avançar |
+O teste que mais me chamou a atenção foi o de **+60°**. A câmera ganhou. Fui conferir a posição final e o robô tinha parado perto de (3,68 m, 6,69 m). A bola que ele tinha visto no começo estava em (5 m, 4 m). Ele tinha ido em outra.
 
-Neste arranjo foram 0,66 s a menos (17,8%). As duas buscas têm teto de 3 rad/s. A referência só escolhe alvos visíveis e varre em sentido anti-horário. O giro inicial favorece o retorno pelo sentido oposto. Uma varredura no outro sentido pode ganhar. É um caso determinístico com ruído de semente fixa, sem validação de vantagem média em campo. Antes de propor uso no robô, varie ângulos, posição das peças, iluminação, perdas de quadro e erro de pose. Compare tempo, distância física final e falhas em tentativas pareadas. Chegar significa estar a até 55 cm estimados do centro da peça e alinhado em até 0,14 rad. O teste confere também a pose final com tolerância de 65 cm.
+Aí muda o que eu quero medir. Se tiver várias bolas iguais e eu puder pegar qualquer uma, faz sentido ir na que apareceu primeiro. Se o autônomo foi pensado pra pegar uma específica e já sair alinhado pro próximo caminho, chegar mais rápido na outra pode acabar custando tempo depois. Ainda falta medir o ciclo completo pra saber.
 
-## Implementação
+## O teste que eu mostraria primeiro pros técnicos
 
-- [Scene](src/main/java/frc/robot/sharks/sgl/Scene.java) produz distância e ângulo relativos com ruído a aproximadamente 10 Hz, abertura de 70° e alcance de 5 m. A pose de referência integra velocidades dos módulos. Não há obstáculos, oclusão, colisão, atraso de imagem ou modelo completo de derrapagem.
-- [Localizer](src/main/java/frc/robot/sharks/sgl/Localizer.java) projeta cada leitura pela odometria, associa por vizinho mais próximo até 35 cm, suaviza a posição e exige dois quadros. A confiança é uma heurística que cresce até três observações e decai linearmente. Expira aos 15 s. Peças muito próximas podem trocar de ID.
-- [Search](src/main/java/frc/robot/sharks/sgl/Search.java) fixa um ID por distância, giro e confiança. Só translada com quadro posterior ao acionamento e idade de até 160 ms. Se alinhado e sem confirmação por mais de 650 ms dentro do alcance, descarta a pista. Limite total de 9 s. Fora do alcance, o piloto precisa se aproximar manualmente.
-- [RobotContainer](src/main/java/frc/robot/sharks/RobotContainer.java) conecta o controle, autônomos e telemetria. SGL/Mapa agrupa ID, x, y, confiança, idade em segundos e visibilidade 0/1. SGL/MostrarGabarito oculta ou mostra as posições verdadeiras apenas no painel. Desative para destacar a memória.
+O robô vê a bola. Vira de costas. A bola some porque alguém pegou antes. E aí?
+
+Foi por isso que decidi usar a memória pra orientar o giro e exigir uma imagem nova antes de mandar o Swerve avançar. Nesse ensaio ele voltou a olhar pro lugar, esperou a confirmação e descartou a posição. A busca terminou em **1,62 s**. Ele começou em (2, 4) e terminou em (2, 4), com as coordenadas arredondadas a milímetros.
+
+É a parte que eu mais quero repetir na quadra. Na simulação a bola simplesmente desaparece. No robô real a câmera pode perder uma bola que ainda tá ali, e os 650 ms que deixei pra confirmar isso são uma hipótese.
+
+## Onde o projeto está
+
+Até aqui, a média dos oito cenários foi de **2,95 s com SGL e 3,33 s só com câmera** pra chegar perto de alguma peça. São oito posições de giro no mesmo campo simulado, com a mesma distribuição de bolas. Ainda não medi coleta, tempo de ciclo em partida ou desempenho com um piloto de verdade. O teste do controle usou entradas virtuais. O DualSense físico ficou pra próxima etapa.
+
+Deixei o [caderno dos ensaios](docs/caderno.md) com as decisões e os números, o [replay da simulação](docs/SGL.html) com os cinco autônomos e a [ficha técnica](docs/bancada.md) com os controles e a configuração que usei. Os [dados brutos dos ensaios](docs/angulos.csv) ficam junto do código pra dar pra conferir de onde saiu cada resultado.
