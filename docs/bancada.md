@@ -21,16 +21,21 @@ A aliança azul é a referência porque as peças do cenário têm coordenadas f
 
 ## Controle
 
-| Ação | DualSense nativo | Mapeamento Xbox |
-|---|---|---|
-| Analógico esquerdo e giro no direito | eixos 0, 1 e 2 | eixos 0, 1 e 4 |
-| R1 segurado busca com memória | 6 | 6 |
-| L1 segurado busca só com câmera | 5 | 5 |
-| Triângulo reinicia o cenário | 4 | 4 |
-| Círculo retira a primeira bola | 3 | 2 |
-| Cruz alterna velocidade | 2 | 1 |
+Troquei o Joystick genérico pelo `CommandPS5Controller`. Já tava ficando chato ter que lembrar qual número era o R1 kkk. Agora dá pra ler `pad.R1()` e saber qual botão inicia a busca. A porta continua sendo a 0.
 
-Deixei SGL/MapeamentoXbox pra quando o driver apresentar o controle como Xbox. A translação é relativa ao campo. Soltar o botão de busca devolve o controle ao piloto. A validação automática usou eixos virtuais. Os números dos botões ainda precisam ser conferidos no DualSense físico.
+| Ação | DualSense | Modo Xbox |
+|---|---|---|
+| Translação relativa ao campo | Analógico esquerdo | Analógico esquerdo |
+| Giro | Analógico direito | Analógico direito |
+| Busca com memória | Segurar R1 | Segurar RB |
+| Busca só com câmera | Segurar L1 | Segurar LB |
+| Reiniciar cenário | Triângulo | Y |
+| Retirar a primeira bola | Círculo | B |
+| Alternar velocidade | Cruz | A |
+
+Deixei `SGL/MapeamentoXbox` desligado por padrão. Se o driver apresentar o controle como Xbox, essa opção ativa o `CommandXboxController`. Quando os dois botões de busca estão pressionados, a memória tem prioridade. Soltar os dois devolve o controle ao piloto.
+
+No teste com `PS5ControllerSim`, conferi avanço, giro, reinício do cenário, troca de velocidade e retirada da bola. Também testei soltar R1 no meio da busca e desconectar durante a varredura com L1. Nos dois casos o estado passou pra Cancelado. Ainda falta conferir o mapeamento com o DualSense físico.
 
 ## O que aparece no painel
 

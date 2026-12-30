@@ -8,10 +8,11 @@ import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.geometry.*;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.Joystick;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.smartdashboard.*;
 import edu.wpi.first.wpilibj2.command.*;
+import edu.wpi.first.wpilibj2.command.button.CommandPS5Controller;
+import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.sharks.commands.swerve.DriveToPose;
 import frc.robot.sharks.sgl.*;
@@ -21,7 +22,9 @@ import org.littletonrobotics.junction.Logger;
 
 public final class RobotContainer {
   private final Drive drive = Drive.criarSwerve();
-  private final Joystick pad = new Joystick(0);
+  private static final int DRIVER_PORT = 0;
+  private final CommandPS5Controller pad = new CommandPS5Controller(DRIVER_PORT);
+  private final CommandXboxController xboxPad = new CommandXboxController(DRIVER_PORT);
   private final Localizer map = new Localizer();
   private final Scene scene = new Scene();
   private final Field2d field = new Field2d();
@@ -38,13 +41,21 @@ public final class RobotContainer {
     SmartDashboard.putNumber("SGL/GiroInicialGraus", 115);
     reset();
     drive.setDefaultCommand(Commands.run(this::manual, drive));
-    new Trigger(() -> connected() && pad.getRawButton(6)).whileTrue(seek(true));
-    new Trigger(() -> connected() && pad.getRawButton(5)).whileTrue(seek(false));
-    new Trigger(() -> connected() && pad.getRawButton(4))
+    Trigger ps5 = new Trigger(() -> connected() && !xbox());
+    Trigger xboxMode = new Trigger(() -> connected() && xbox());
+    Trigger memory = ps5.and(pad.R1()).or(xboxMode.and(xboxPad.rightBumper()));
+    Trigger camera = ps5.and(pad.L1()).or(xboxMode.and(xboxPad.leftBumper()));
+    memory.whileTrue(seek(true));
+    camera.and(memory.negate()).whileTrue(seek(false));
+    ps5.and(pad.triangle())
+        .or(xboxMode.and(xboxPad.y()))
         .onTrue(Commands.runOnce(this::reset, drive));
-    new Trigger(() -> connected() && pad.getRawButton(xbox() ? 2 : 3) && !pad.getRawButton(6))
+    ps5.and(pad.circle())
+        .or(xboxMode.and(xboxPad.b()))
+        .and(memory.negate())
         .onTrue(Commands.runOnce(scene::removeFirst));
-    new Trigger(() -> connected() && pad.getRawButton(xbox() ? 1 : 2))
+    ps5.and(pad.cross())
+        .or(xboxMode.and(xboxPad.a()))
         .onTrue(Commands.runOnce(drive::alternarModoLento));
     for (int i = 1; i <= 4; i++)
       NamedCommands.registerCommand("Corrigir Path " + i, new DriveToPose(drive, "Path " + i));
@@ -85,13 +96,13 @@ public final class RobotContainer {
 
   private boolean connected() {
     return DriverStation.isTeleopEnabled()
-        && DriverStation.isJoystickConnected(0)
-        && DriverStation.getStickButtonCount(0) >= 6
-        && DriverStation.getStickAxisCount(0) >= (xbox() ? 5 : 3);
+        && DriverStation.isJoystickConnected(DRIVER_PORT)
+        && DriverStation.getStickButtonCount(DRIVER_PORT) >= 6
+        && DriverStation.getStickAxisCount(DRIVER_PORT) >= (xbox() ? 5 : 3);
   }
 
-  private double axis(int n) {
-    return MathUtil.applyDeadband(pad.getRawAxis(n), .10);
+  private double axis(double value) {
+    return MathUtil.applyDeadband(value, .10);
   }
 
   private void manual() {
@@ -102,9 +113,10 @@ public final class RobotContainer {
     double speed = drive.getVelocidadeMaximaAtual();
     drive.runVelocity(
         ChassisSpeeds.fromFieldRelativeSpeeds(
-            -axis(1) * speed,
-            -axis(0) * speed,
-            -axis(xbox() ? 4 : 2) * drive.getVelocidadeAngularMaximaAtual(),
+            -axis(xbox() ? xboxPad.getLeftY() : pad.getLeftY()) * speed,
+            -axis(xbox() ? xboxPad.getLeftX() : pad.getLeftX()) * speed,
+            -axis(xbox() ? xboxPad.getRightX() : pad.getRightX())
+                * drive.getVelocidadeAngularMaximaAtual(),
             drive.getPose().getRotation()));
   }
 
@@ -134,8 +146,10 @@ public final class RobotContainer {
     field.setRobotPose(drive.getPose());
     field.getObject("Visiveis").setPoses(seen);
     field.getObject("Memoria").setPoses(memory);
-    List<Pose2d> truth = SmartDashboard.getBoolean("SGL/MostrarGabarito", true)
-        ? scene.truth().stream().map(RobotContainer::marker).toList() : List.of();
+    List<Pose2d> truth =
+        SmartDashboard.getBoolean("SGL/MostrarGabarito", true)
+            ? scene.truth().stream().map(RobotContainer::marker).toList()
+            : List.of();
     Track t = map.get(target);
     List<Pose2d> selected = t == null ? List.of() : List.of(marker(t.p()));
     field.getObject("Gabarito").setPoses(truth);
@@ -144,6 +158,7 @@ public final class RobotContainer {
     Logger.recordOutput("SGL/Memoria3D", bolas3d(memory));
     Logger.recordOutput("SGL/Alvo3D", bolas3d(selected));
     Logger.recordOutput("SGL/Gabarito3D", bolas3d(truth));
+    SmartDashboard.putBoolean("SGL/ModoLento", drive.isModoLentoAtivo());
     SmartDashboard.putString("SGL/Estado", status);
     SmartDashboard.putNumber("SGL/AlvoID", target);
     SmartDashboard.putNumber("SGL/Visiveis", seen.size());
