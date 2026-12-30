@@ -32,6 +32,8 @@ public final class RobotContainer {
   private final Localizer map = new Localizer();
   private final Scene scene = new Scene();
   private final Field2d field = new Field2d();
+  private final FieldOverlay overlay = new FieldOverlay();
+  private boolean searching;
   private final SendableChooser<Command> autos;
   private final SnapController snap = new SnapController();
   private final HeadingController heading = new HeadingController();
@@ -72,6 +74,8 @@ public final class RobotContainer {
     drive.setPose(new Pose2d(2, 4, new Rotation2d()));
     scene.reset();
     map.reset();
+    overlay.reset();
+    searching = false;
     double a = SmartDashboard.getNumber("SGL/GiroInicialGraus", 115);
     trialAngle = Double.isFinite(a) ? Math.copySign(MathUtil.clamp(Math.abs(a), 45, 150), a) : 115;
     nextFrame = 0;
@@ -156,7 +160,8 @@ public final class RobotContainer {
     var all = map.tracks();
     var seen = all.stream().filter(map::visible).map(t -> marker(t.p())).toList();
     var memory = all.stream().filter(t -> !map.visible(t)).map(t -> marker(t.p())).toList();
-    field.setRobotPose(drive.getPose());
+    Pose2d robotPose = drive.getPose();
+    field.setRobotPose(robotPose);
     field.getObject("Visiveis").setPoses(seen);
     field.getObject("Memoria").setPoses(memory);
     List<Pose2d> truth =
@@ -167,6 +172,23 @@ public final class RobotContainer {
     List<Pose2d> selected = t == null ? List.of() : List.of(marker(t.p()));
     field.getObject("Gabarito").setPoses(truth);
     field.getObject("Alvo").setPoses(selected);
+    // Only the active command gets a bearing line. Keep the legacy target marker for replay.
+    Track activeTarget = searching ? t : null;
+    publish2d("CameraFOV", FieldOverlay.cameraOutline(robotPose));
+    publish2d("RobotTrail", overlay.updateTrail(robotPose));
+    publish2d("MemoryHigh", all.stream()
+        .filter(item -> !map.visible(item) && item.confidence(now) >= 0.5)
+        .map(item -> marker(item.p())).toList());
+    publish2d("MemoryLow", all.stream()
+        .filter(item -> !map.visible(item) && item.confidence(now) < 0.5)
+        .map(item -> marker(item.p())).toList());
+    publish2d("TargetBearing", FieldOverlay.targetBearing(robotPose, activeTarget));
+    publish2d("ActiveTarget", activeTarget == null ? List.of() : List.of(marker(activeTarget.p())));
+    Logger.recordOutput("SGL/2D/Robot", robotPose);
+    Logger.recordOutput("SGL/2D/TargetLocked", activeTarget != null);
+    Logger.recordOutput("SGL/2D/TargetConfidence", activeTarget == null ? 0 : activeTarget.confidence(now));
+    Logger.recordOutput("SGL/2D/TargetDistance_m", activeTarget == null ? -1 : pose(robotPose).p().distance(activeTarget.p()));
+    Logger.recordOutput("SGL/2D/TargetAge_s", activeTarget == null ? -1 : now - activeTarget.seen());
     Logger.recordOutput("SGL/Visiveis3D", bolas3d(seen));
     Logger.recordOutput("SGL/Memoria3D", bolas3d(memory));
     Logger.recordOutput("SGL/Alvo3D", bolas3d(selected));
@@ -200,6 +222,11 @@ public final class RobotContainer {
     Logger.recordOutput("SGL/Memoria", memory.toArray(Pose2d[]::new));
   }
 
+  private void publish2d(String name, List<Pose2d> poses) {
+    field.getObject(name).setPoses(poses);
+    Logger.recordOutput("SGL/2D/" + name, poses.toArray(Pose2d[]::new));
+  }
+
   private Command seek(boolean memory) {
     return new Command() {
       private final Search search = new Search();
@@ -215,6 +242,7 @@ public final class RobotContainer {
         start = Timer.getFPGATimestamp();
         search.begin(start, memory);
         done = false;
+        searching = true;
         target = 0;
         elapsed = 0;
       }
@@ -238,6 +266,7 @@ public final class RobotContainer {
       @Override
       public void end(boolean interrupted) {
         drive.stopImmediately();
+        searching = false;
         if (interrupted) status = "Cancelado";
       }
     };

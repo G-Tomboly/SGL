@@ -45,13 +45,32 @@ Connect to localhost using live NT4. Use the 2D Field tab to avoid the additiona
 
 | Field under `/AdvantageKit/RealOutputs` | Visualization |
 | --- | --- |
-| `Odometry/RobotVisual` | Robot |
+| `SGL/2D/Robot` | Robot |
 | `SGL/Visiveis` | Visible gamepiece positions |
 | `SGL/Memoria` | Remembered gamepiece positions |
 | `SGL/Alvo` | Selected target |
 | `SGL/Gabarito` | Simulated ground truth |
 
 Use independent marker/pose layers rather than a trajectory joining unrelated pieces. The same information is also available in the Field2d at `/SmartDashboard/SGL/Campo`. The `MostrarGabarito` flag only controls the displayed reference positions.
+
+### Spatial overlays
+
+Add the following layers from `/AdvantageKit/RealOutputs/SGL/2D` to the same 2D Field tab. The display colors are configured in AdvantageScope, not encoded in the log.
+
+| Topic | Object type | Suggested color |
+| --- | --- | --- |
+| `CameraFOV` | Trajectory | Cyan |
+| `RobotTrail` | Trajectory | Blue |
+| `TargetBearing` | Trajectory | Red |
+| `ActiveTarget` | Independent marker/pose | Red |
+| `MemoryHigh` | Independent marker/pose | Orange |
+| `MemoryLow` | Independent marker/pose | Gray |
+
+Use `SGL/Visiveis` as the green marker layer, and optionally `SGL/Gabarito` in a neutral color. Hide the original `SGL/Memoria` and `SGL/Alvo` layers if using their new alternatives; otherwise the markers would overlap. Choose a field with the matching dimensions, keep the blue origin, and use the camera locked to the robot if desired.
+
+The cyan outline is the nominal 70° field of view and 5 m range projected from the estimated robot pose. It is not a camera detection or a map of obstacles. The red bearing is a straight reference line to the currently locked target, not a planned drive path. It disappears when the search ends, or when the target is lost. The trail retains up to 120 spatial samples and is reset between trials. Memory is broken into colors at a confidence score of 0.5. The score is a heuristic, not a calibrated probability.
+
+Additional scalar fields in the same namespace are `TargetLocked`, `TargetConfidence`, `TargetDistance_m` and `TargetAge_s`. Distance and age are -1 when no target is locked. Plot the locked flag as a discrete field and the other values in a separate graph if needed.
 
 In Line Graph, select the scalar topics directly under `/SmartDashboard/SGL`, not the pose arrays nested under `Campo`.
 
