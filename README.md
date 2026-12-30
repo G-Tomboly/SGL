@@ -11,7 +11,7 @@ Como tô longe do SENAI e do notebook que uso lá, separei o [código da Sharks]
 
 No primeiro teste, o robô olhou pra bola, girou uns 115° pra esquerda e recebeu o comando de busca. Com a memória, levou **3,04 s**. Só procurando com a câmera, **5,32 s**.
 
-Ia ser um número bem bonito pra levar pros técnicos. Só que tinha um detalhe bem conveniente pro SGL kkk. A busca pela câmera estava limitada a 1,25 rad/s e o SGL podia girar a 3 rad/s. Quanto daquele tempo era só o robô girando mais devagar?
+Ia ser um número bem bonito pra levar pros técnicos e pra equipe. Só que tinha um detalhe bem conveniente pro SGL kkk. A busca pela câmera estava limitada a 1,25 rad/s e o SGL podia girar a 3 rad/s. Quanto daquele tempo era só o robô girando mais devagar?
 
 Igualei o limite em 3 rad/s e rodei de novo. A câmera caiu pra **3,70 s**. O SGL continuou em **3,04 s**. Dos 2,28 s de diferença que apareceram inicialmente, sobraram 0,66 s. É esse segundo teste que eu considero pra comparação.
 
@@ -27,7 +27,7 @@ O teste que mais me chamou a atenção foi o de **+60°**. A câmera ganhou. Fui
 
 Aí muda o que eu quero medir. Se tiver várias bolas iguais e eu puder pegar qualquer uma, faz sentido ir na que apareceu primeiro. Se o autônomo foi pensado pra pegar uma específica e já sair alinhado pro próximo caminho, chegar mais rápido na outra pode acabar custando tempo depois. Ainda falta medir o ciclo completo pra saber.
 
-## O teste que eu mostraria primeiro pros técnicos
+## O teste que eu mais gostei (um dos primeiros)
 
 O robô vê a bola. Vira de costas. A bola some porque alguém pegou antes. E aí?
 
