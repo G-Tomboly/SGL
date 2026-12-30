@@ -1,0 +1,154 @@
+package frc.robot.sharks;
+
+import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.auto.NamedCommands;
+import edu.wpi.first.math.MathUtil;
+import edu.wpi.first.math.geometry.*;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Joystick;
+import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.smartdashboard.*;
+import edu.wpi.first.wpilibj2.command.*;
+import edu.wpi.first.wpilibj2.command.button.Trigger;
+import frc.robot.sharks.commands.swerve.DriveToPose;
+import frc.robot.sharks.sgl.*;
+import frc.robot.sharks.subsystems.swerve.Drive;
+import java.util.*;
+import org.littletonrobotics.junction.Logger;
+import static frc.robot.sharks.sgl.Localizer.*;
+
+public final class RobotContainer {
+  private final Drive drive=Drive.criarSwerve();
+  private final Joystick pad=new Joystick(0);
+  private final Localizer map=new Localizer();
+  private final Scene scene=new Scene();
+  private final Field2d field=new Field2d();
+  private final SendableChooser<Command> autos;
+  private double nextFrame;
+  private String status;
+  private int target;
+  private double elapsed;
+
+  public RobotContainer() {
+    SmartDashboard.putData("SGL/Campo",field);
+    SmartDashboard.putBoolean("SGL/MapeamentoXbox",false);
+    SmartDashboard.putBoolean("SGL/MostrarGabarito",true);
+    reset();
+    drive.setDefaultCommand(Commands.run(this::manual,drive));
+    new Trigger(()->connected() && pad.getRawButton(6)).whileTrue(seek(true));
+    new Trigger(()->connected() && pad.getRawButton(5)).whileTrue(seek(false));
+    new Trigger(()->connected() && pad.getRawButton(4)).onTrue(Commands.runOnce(this::reset,drive));
+    new Trigger(()->connected() && pad.getRawButton(xbox()?2:3) && !pad.getRawButton(6))
+        .onTrue(Commands.runOnce(scene::removeFirst));
+    new Trigger(()->connected() && pad.getRawButton(xbox()?1:2))
+        .onTrue(Commands.runOnce(drive::alternarModoLento));
+    for (int i=1;i<=4;i++)
+      NamedCommands.registerCommand("Corrigir Path "+i,new DriveToPose(drive,"Path "+i));
+    NamedCommands.registerCommand("TrackGamepiece",seek(true));
+    NamedCommands.registerCommand("SGL",seek(true));
+    autos=AutoBuilder.isConfigured()?AutoBuilder.buildAutoChooser():new SendableChooser<>();
+    autos.addOption("SGL | Memoria",trial(true,false));
+    autos.addOption("SGL | So camera",trial(false,false));
+    autos.addOption("SGL | Peca retirada",trial(true,true));
+    SmartDashboard.putData("SGL/Autonomo",autos);
+  }
+
+  public void reset() {
+    stop();
+    drive.setPose(new Pose2d(2,4,new Rotation2d()));
+    scene.reset();
+    map.reset();
+    nextFrame=0;
+    target=0;
+    elapsed=0;
+    status="Pronto";
+  }
+  public void stop() { drive.stopImmediately(); drive.limparAlvoAutonomo(); }
+  public Command autonomous() { return autos.getSelected(); }
+  private boolean xbox() { return SmartDashboard.getBoolean("SGL/MapeamentoXbox",false); }
+  private boolean connected() {
+    return DriverStation.isTeleopEnabled() && DriverStation.isJoystickConnected(0)
+        && DriverStation.getStickButtonCount(0)>=6 && DriverStation.getStickAxisCount(0)>=(xbox()?5:3);
+  }
+  private double axis(int n) { return MathUtil.applyDeadband(pad.getRawAxis(n),.10); }
+  private void manual() {
+    if (!connected()) { drive.stop(); return; }
+    double speed=drive.getVelocidadeMaximaAtual();
+    drive.runVelocity(ChassisSpeeds.fromFieldRelativeSpeeds(-axis(1)*speed,-axis(0)*speed,
+        -axis(xbox()?4:2)*drive.getVelocidadeAngularMaximaAtual(),drive.getPose().getRotation()));
+  }
+  private static Pose pose(Pose2d p) {
+    return new Pose(new Point(p.getX(),p.getY()),p.getRotation().getRadians());
+  }
+  private static Pose2d marker(Point p) { return new Pose2d(p.x(),p.y(),new Rotation2d()); }
+  public void observe() {
+    double now=Timer.getFPGATimestamp();
+    if (now<nextFrame) return;
+    nextFrame=now+.099;
+    map.frame(now,pose(drive.getPose()),scene.camera(pose(drive.getSimulatedGroundTruthPose())));
+    var all=map.tracks();
+    var seen=all.stream().filter(map::visible).map(t->marker(t.p())).toList();
+    var memory=all.stream().filter(t->!map.visible(t)).map(t->marker(t.p())).toList();
+    field.setRobotPose(drive.getPose());
+    field.getObject("Visiveis").setPoses(seen);
+    field.getObject("Memoria").setPoses(memory);
+    field.getObject("Gabarito").setPoses(SmartDashboard.getBoolean("SGL/MostrarGabarito",true)
+        ?scene.truth().stream().map(RobotContainer::marker).toList():List.of());
+    Track t=map.get(target);
+    field.getObject("Alvo").setPoses(t==null?List.of():List.of(marker(t.p())));
+    SmartDashboard.putString("SGL/Estado",status);
+    SmartDashboard.putNumber("SGL/AlvoID",target);
+    SmartDashboard.putNumber("SGL/Visiveis",seen.size());
+    SmartDashboard.putNumber("SGL/Memoria",memory.size());
+    SmartDashboard.putNumber("SGL/TempoBusca_s",elapsed);
+    SmartDashboard.putBoolean("SGL/ControleTeleop",connected());
+    double[] tracks=all.stream().flatMapToDouble(item->java.util.stream.DoubleStream.of(
+        item.id(),item.p().x(),item.p().y(),item.confidence(now),now-item.seen(),map.visible(item)?1:0)).toArray();
+    SmartDashboard.putNumberArray("SGL/Mapa",tracks);
+    Logger.recordOutput("SGL/Mapa",tracks);
+    Logger.recordOutput("SGL/Estado",status);
+    Logger.recordOutput("SGL/TempoBusca_s",elapsed);
+    Logger.recordOutput("SGL/Visiveis",seen.toArray(Pose2d[]::new));
+    Logger.recordOutput("SGL/Memoria",memory.toArray(Pose2d[]::new));
+  }
+
+  private Command seek(boolean memory) {
+    return new Command() {
+      private final Search search=new Search();
+      private double start;
+      private boolean done;
+      { addRequirements(drive); }
+      @Override public void initialize() {
+        start=Timer.getFPGATimestamp();
+        search.begin(start,memory);
+        done=false;
+        target=0;
+      }
+      @Override public void execute() {
+        double now=Timer.getFPGATimestamp();
+        Search.Output out=search.update(map,pose(drive.getPose()),now);
+        target=search.id();
+        elapsed=now-start;
+        status=out.phase();
+        done=out.done();
+        drive.runVelocity(new ChassisSpeeds(out.forward(),0,out.omega()));
+      }
+      @Override public boolean isFinished() { return done; }
+      @Override public void end(boolean interrupted) {
+        drive.stopImmediately();
+        if (interrupted) status="Cancelado";
+      }
+    };
+  }
+
+  private Command trial(boolean memory,boolean remove) {
+    return Commands.sequence(
+        Commands.waitSeconds(.6),
+        Commands.runEnd(()->drive.runVelocity(new ChassisSpeeds(0,0,1.7)),drive::stopImmediately,drive)
+            .until(()->drive.getPose().getRotation().getDegrees()>=115).withTimeout(2.5),
+        Commands.waitSeconds(.35),
+        Commands.runOnce(()->{ if (remove) scene.removeFirst(); }),
+        seek(memory));
+  }
+}
