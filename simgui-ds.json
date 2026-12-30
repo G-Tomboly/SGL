@@ -96,7 +96,8 @@
   ],
   "robotJoysticks": [
     {
-      "guid": ""
+      "guid": "",
+      "useGamepad": false
     }
   ]
 }

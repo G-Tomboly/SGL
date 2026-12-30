@@ -12,7 +12,6 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.smartdashboard.*;
 import edu.wpi.first.wpilibj2.command.*;
 import edu.wpi.first.wpilibj2.command.button.CommandPS5Controller;
-import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.sharks.commands.swerve.DriveToPose;
 import frc.robot.sharks.sgl.*;
@@ -25,8 +24,11 @@ import org.littletonrobotics.junction.Logger;
 public final class RobotContainer {
   private final Drive drive = Drive.criarSwerve();
   private static final int DRIVER_PORT = 0;
+  // Raw axes reported by the DualSense on the driver's Linux setup.
+  private static final int AXIS_FORWARD = 1;
+  private static final int AXIS_STRAFE = 0;
+  private static final int AXIS_ROTATION = 3;
   private final CommandPS5Controller pad = new CommandPS5Controller(DRIVER_PORT);
-  private final CommandXboxController xboxPad = new CommandXboxController(DRIVER_PORT);
   private final Localizer map = new Localizer();
   private final Scene scene = new Scene();
   private final Field2d field = new Field2d();
@@ -40,27 +42,18 @@ public final class RobotContainer {
 
   public RobotContainer() {
     SmartDashboard.putData("SGL/Campo", field);
-    SmartDashboard.putBoolean("SGL/MapeamentoXbox", false);
     SmartDashboard.putBoolean("SGL/MostrarGabarito", true);
     SmartDashboard.putNumber("SGL/GiroInicialGraus", 115);
     reset();
     drive.setDefaultCommand(Commands.runEnd(this::manual, this::endManual, drive));
-    Trigger ps5 = new Trigger(() -> connected() && !xbox());
-    Trigger xboxMode = new Trigger(() -> connected() && xbox());
-    Trigger memory = ps5.and(pad.R1()).or(xboxMode.and(xboxPad.rightBumper()));
-    Trigger camera = ps5.and(pad.L1()).or(xboxMode.and(xboxPad.leftBumper()));
+    Trigger enabled = new Trigger(this::connected);
+    Trigger memory = enabled.and(pad.R1());
+    Trigger camera = enabled.and(pad.L1());
     memory.whileTrue(seek(true));
     camera.and(memory.negate()).whileTrue(seek(false));
-    ps5.and(pad.triangle())
-        .or(xboxMode.and(xboxPad.y()))
-        .onTrue(Commands.runOnce(this::reset, drive));
-    ps5.and(pad.circle())
-        .or(xboxMode.and(xboxPad.b()))
-        .and(memory.negate())
-        .onTrue(Commands.runOnce(scene::removeFirst));
-    ps5.and(pad.cross())
-        .or(xboxMode.and(xboxPad.a()))
-        .onTrue(Commands.runOnce(drive::alternarModoLento));
+    enabled.and(pad.triangle()).onTrue(Commands.runOnce(this::reset, drive));
+    enabled.and(pad.circle()).and(memory.negate()).onTrue(Commands.runOnce(scene::removeFirst));
+    enabled.and(pad.cross()).onTrue(Commands.runOnce(drive::alternarModoLento));
     for (int i = 1; i <= 4; i++)
       NamedCommands.registerCommand("Corrigir Path " + i, new DriveToPose(drive, "Path " + i));
     NamedCommands.registerCommand("TrackGamepiece", seek(true));
@@ -74,6 +67,8 @@ public final class RobotContainer {
 
   public void reset() {
     stop();
+    snap.reset();
+    heading.desativar();
     drive.setPose(new Pose2d(2, 4, new Rotation2d()));
     scene.reset();
     map.reset();
@@ -91,18 +86,15 @@ public final class RobotContainer {
   }
 
   public Command autonomous() {
-    return autos.getSelected();
-  }
-
-  private boolean xbox() {
-    return SmartDashboard.getBoolean("SGL/MapeamentoXbox", false);
+    Command selected = autos.getSelected();
+    return selected != null ? selected : Commands.none();
   }
 
   private boolean connected() {
     return DriverStation.isTeleopEnabled()
         && DriverStation.isJoystickConnected(DRIVER_PORT)
         && DriverStation.getStickButtonCount(DRIVER_PORT) >= 6
-        && DriverStation.getStickAxisCount(DRIVER_PORT) >= (xbox() ? 5 : 3);
+        && DriverStation.getStickAxisCount(DRIVER_PORT) > AXIS_ROTATION;
   }
 
   private void endManual() {
@@ -116,14 +108,13 @@ public final class RobotContainer {
       endManual();
       return;
     }
-    boolean mapped = xbox();
-    // Sharks 53f387e: frente, lateral e giro no DualSense nativo.
-    double forward = mapped ? -xboxPad.getLeftY() : -pad.getRawAxis(1);
-    double left = mapped ? -xboxPad.getLeftX() : -pad.getRawAxis(0);
-    double turn = mapped ? -xboxPad.getRightX() : -pad.getRawAxis(2);
+    double forward = -pad.getRawAxis(AXIS_FORWARD);
+    double left = -pad.getRawAxis(AXIS_STRAFE);
+    double turn = -pad.getRawAxis(AXIS_ROTATION);
     Translation2d velocity = snap.process(forward, left).times(drive.getVelocidadeMaximaAtual());
     double rotation = MathUtil.applyDeadband(turn, Constants.Swerve.DEADBAND_JOYSTICK);
-    double omega = Math.copySign(rotation * rotation, rotation) * drive.getVelocidadeAngularMaximaAtual();
+    double omega =
+        Math.copySign(rotation * rotation, rotation) * drive.getVelocidadeAngularMaximaAtual();
     if (rotation != 0 || velocity.getNorm() < 1e-6) {
       heading.desativar();
     } else {
@@ -132,8 +123,9 @@ public final class RobotContainer {
         heading.segurarHeadingAtual(drive.getHeading(), yawRate);
       if (heading.estaAtivo()) omega = heading.calcular(drive.getHeading(), yawRate);
     }
-    drive.runVelocity(ChassisSpeeds.fromFieldRelativeSpeeds(
-        velocity.getX(), velocity.getY(), omega, drive.getRotation()));
+    drive.runVelocity(
+        ChassisSpeeds.fromFieldRelativeSpeeds(
+            velocity.getX(), velocity.getY(), omega, drive.getRotation()));
   }
 
   private static Pose pose(Pose2d p) {
@@ -144,7 +136,7 @@ public final class RobotContainer {
     return new Pose2d(p.x(), p.y(), new Rotation2d());
   }
 
-  // O 3D Field precisa da altura do centro da bola pra liberar Game Piece.
+  // The 3D field needs the height of the center of each gamepiece.
   private static Pose3d[] bolas3d(List<Pose2d> poses) {
     return poses.stream()
         .map(p -> new Pose3d(p.getX(), p.getY(), 0.075, new Rotation3d()))
@@ -156,6 +148,11 @@ public final class RobotContainer {
     if (now < nextFrame) return;
     nextFrame = now + .099;
     map.frame(now, pose(drive.getPose()), scene.camera(pose(drive.getSimulatedGroundTruthPose())));
+    // Publish raw inputs even while an autonomous command owns the drivetrain.
+    boolean teleopConnected = connected();
+    SmartDashboard.putNumber("SGL/Controller/Forward", teleopConnected ? -pad.getRawAxis(AXIS_FORWARD) : 0);
+    SmartDashboard.putNumber("SGL/Controller/Strafe", teleopConnected ? -pad.getRawAxis(AXIS_STRAFE) : 0);
+    SmartDashboard.putNumber("SGL/Controller/Rotation", teleopConnected ? -pad.getRawAxis(AXIS_ROTATION) : 0);
     var all = map.tracks();
     var seen = all.stream().filter(map::visible).map(t -> marker(t.p())).toList();
     var memory = all.stream().filter(t -> !map.visible(t)).map(t -> marker(t.p())).toList();
@@ -197,6 +194,8 @@ public final class RobotContainer {
     Logger.recordOutput("SGL/Mapa", tracks);
     Logger.recordOutput("SGL/Estado", status);
     Logger.recordOutput("SGL/TempoBusca_s", elapsed);
+    Logger.recordOutput("SGL/Alvo", selected.toArray(Pose2d[]::new));
+    Logger.recordOutput("SGL/Gabarito", truth.toArray(Pose2d[]::new));
     Logger.recordOutput("SGL/Visiveis", seen.toArray(Pose2d[]::new));
     Logger.recordOutput("SGL/Memoria", memory.toArray(Pose2d[]::new));
   }
@@ -217,6 +216,7 @@ public final class RobotContainer {
         search.begin(start, memory);
         done = false;
         target = 0;
+        elapsed = 0;
       }
 
       @Override

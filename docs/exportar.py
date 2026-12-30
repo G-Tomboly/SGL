@@ -1,4 +1,4 @@
-"""Lê a saída da suíte de simulação com SGL_REPLAY=1. Execute na raiz."""
+"""Read simulation test output with SGL_REPLAY=1. Run from the project root."""
 import json
 import sys
 from pathlib import Path
@@ -17,7 +17,7 @@ for line in sys.stdin:
     pose, tracks = [[round(x, 3) for x in json.loads(s)] for s in (pose, tracks)]
     series.append([phase, round(float(t), 2), pose, tracks, int(float(target)), int(count)])
 if len(rows) != 19 or len(frames) != 5:
-    sys.exit("Ensaio incompleto. Verifique SGL_REPLAY e os resultados dos testes.")
+    sys.exit("Incomplete trial data. Check SGL_REPLAY and the test results.")
 Path("docs/angulos.csv").write_text("giro_graus,rotina,estado,busca_s,x_m,y_m,yaw_graus\n"+"\n".join(rows)+"\n")
 page = Path("docs/SGL.html")
 before, tail = page.read_text().split("const frames=", 1)

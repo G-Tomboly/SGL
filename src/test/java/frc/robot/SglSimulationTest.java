@@ -107,17 +107,23 @@ class SglSimulationTest {
       pad.setLeftY(-.85);
       double x = pose()[0];
       tick(robot, 50);
-      assertTrue(pose()[0] > x + .4, "Joystick virtual: avançar");
+      assertTrue(pose()[0] > x + .4, "Virtual DualSense: forward");
       pad.setLeftY(0);
       double y = pose()[1];
       pad.setLeftX(-.85);
       tick(robot, 40);
-      assertTrue(pose()[1] > y + .25, "PS5: esquerda aumenta Y");
+      assertTrue(pose()[1] > y + .25, "DualSense: left increases field Y");
       pad.setLeftX(0);
-      pad.setRightX(-.75);
+      // Axis 2 was used by the previous profile; it must no longer command yaw.
+      double yawBefore = pose()[2];
+      DriverStationSim.setJoystickAxis(0, 2, -.85);
       tick(robot, 30);
-      assertTrue(pose()[2] > 15, "Joystick virtual: girar");
-      pad.setRightX(0);
+      assertEquals(yawBefore, pose()[2], 2.0, "Axis 2 must not rotate the robot");
+      DriverStationSim.setJoystickAxis(0, 2, 0);
+      DriverStationSim.setJoystickAxis(0, 3, -.75);
+      tick(robot, 30);
+      assertTrue(pose()[2] > 15, "Virtual DualSense: axis 3 rotates counterclockwise");
+      DriverStationSim.setJoystickAxis(0, 3, 0);
       tick(robot, 20);
       pad.setTriangleButton(true);
       tick(robot, 10);

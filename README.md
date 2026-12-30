@@ -1,42 +1,55 @@
-# SGL · Sharks Gamepiece Localization
-**Sharks 9199 · Swerve MK4i · 30 de dezembro de 2026**
+# SGL — Sharks Gamepiece Localization
 
-Bom, a ideia toda começou com uma coisa que me incomodava no jeito de buscar uma peça. Imagina que eu tô pilotando, passo por uma bola e viro o robô pra fazer outra coisa. Dois segundos depois quero pegar aquela mesma bola. Eu lembro onde ela tava. Por que o robô precisa procurar tudo de novo? kkk
+An experimental gamepiece localization system for FRC team **Sharks 9199**.
 
-O Swerve já tem uma estimativa de onde ele está na arena. Se eu sei a posição do robô e consigo estimar a distância e o ângulo da bola quando a câmera vê ela, dá pra guardar a posição da bola também. A parte que eu queria testar era se isso ia economizar tempo depois que ela saísse da imagem.
+I started this project with a simple question. If the robot has already seen a gamepiece, why should it have to search the entire field again just because it turned around?
 
-Como tô longe do SENAI e do notebook que uso lá, separei o [código da Sharks](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e) e deixei só o que precisava pra movimentar o Swerve e testar os autônomos. A câmera e as peças dessa versão são simuladas.
+SGL uses the robot's estimated field pose and camera observations to maintain a short-lived map of gamepieces. The map can guide the robot back toward a previously observed piece, but the robot must confirm it with a fresh detection before driving forward.
 
-## O primeiro resultado ficou bom demais
+This repository isolates the Swerve MK4i drivetrain, autonomous routines and simulated vision from our [team codebase](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e). It is a simulation-only research project, not a competition-ready robot program.
 
-No primeiro teste, o robô olhou pra bola, girou uns 115° pra esquerda e recebeu o comando de busca. Com a memória, levou **3,04 s**. Só procurando com a câmera, **5,32 s**.
+## Getting started
 
-Ia ser um número bem bonito pra levar pros técnicos e pra equipe. Só que tinha um detalhe bem conveniente pro SGL kkk. A busca pela câmera estava limitada a 1,25 rad/s e o SGL podia girar a 3 rad/s. Quanto daquele tempo era só o robô girando mais devagar?
+Use WPILib 2026 and its Java 17 toolchain.
 
-Igualei o limite em 3 rad/s e rodei de novo. A câmera caiu pra **3,70 s**. O SGL continuou em **3,04 s**. Dos 2,28 s de diferença que apareceram inicialmente, sobraram 0,66 s. É esse segundo teste que eu considero pra comparação.
+```bash
+bash gradlew simulateJava
+bash gradlew test
+```
 
-## E se eu virar pro outro lado?
+Connect a DualSense to the simulation's **Joystick[0]**, disable Xbox-style gamepad remapping and enable Teleoperated. This project reads native raw axes **0, 1 and 3** through `CommandPS5Controller`. See the [bench guide](docs/bancada.md) for the full setup, dashboard and autonomous tests.
 
-A varredura da câmera sempre começa no sentido anti-horário. Então, dependendo do lado pra onde eu virar o robô antes da busca, ela pode dar quase uma volta inteira ou encontrar a bola logo de cara. Resolvi testar os dois sentidos.
+| Control | Action |
+| --- | --- |
+| Left stick | Field-relative translation (axes 0 and 1) |
+| Right stick | Rotation (axis 3) |
+| R1 (hold) | Memory-assisted search |
+| L1 (hold) | Camera-only search |
+| Triangle | Reset scenario |
+| Circle | Remove the first simulated gamepiece |
+| Cross | Toggle slow mode |
 
-![Tempo de busca por ângulo inicial em oito pares de simulações](docs/tempos.svg)
+## What the simulation showed
 
-Em +90°, a diferença foi de 0,98 s. Em −90°, **0,02 s**. Isso dá um ciclo do código. Eu trataria esse segundo caso como empate.
+My initial comparison gave 3.04 s with memory and 5.32 s without it. However, the camera-only search was limited to a lower angular velocity. I discarded that comparison for the performance claim and repeated it with both limits set to 3 rad/s.
 
-O teste que mais me chamou a atenção foi o de **+60°**. A câmera ganhou. Fui conferir a posição final e o robô tinha parado perto de (3,68 m, 6,69 m). A bola que ele tinha visto no começo estava em (5 m, 4 m). Ele tinha ido em outra.
+![Search time for eight starting angles](docs/tempos.svg)
 
-Aí muda o que eu quero medir. Se tiver várias bolas iguais e eu puder pegar qualquer uma, faz sentido ir na que apareceu primeiro. Se o autônomo foi pensado pra pegar uma específica e já sair alinhado pro próximo caminho, chegar mais rápido na outra pode acabar custando tempo depois. Ainda falta medir o ciclo completo pra saber.
+Across eight paired scenarios, mean search time was **2.945 s with SGL** and **3.3325 s without memory**, an 11.6% reduction in this particular simulation. At +60°, the camera-only routine reached a different gamepiece sooner. At −90°, the difference was just one 20 ms control cycle.
 
-## O teste que eu mais gostei (um dos primeiros)
+The more important experiment was removing a ball after the robot had seen it. SGL turned back, failed to confirm the piece and rejected the target after 1.62 s without significant translation. That is the behavior I want to validate on the real field.
 
-O robô vê a bola. Vira de costas. A bola some porque alguém pegou antes. E aí?
+These figures measure approach, not collection or scoring. The scenes, camera and noise model are simulated. The current experiment does not establish a general match-performance improvement.
 
-Foi por isso que decidi usar a memória pra orientar o giro e exigir uma imagem nova antes de mandar o Swerve avançar. Nesse ensaio ele voltou a olhar pro lugar, esperou a confirmação e descartou a posição. A busca terminou em **1,62 s**. Ele começou em (2, 4) e terminou em (2, 4), com as coordenadas arredondadas a milímetros.
+## Competition integration
 
-É a parte que eu mais quero repetir na quadra. Na simulação a bola simplesmente desaparece. No robô real a câmera pode perder uma bola que ainda tá ali, e os 650 ms que deixei pra confirmar isso são uma hipótese.
+The normal autonomous route should remain responsible for reaching collection areas. PathPlanner can invoke the existing named command `TrackGamepiece` or `SGL` as a separate search step. My next design goal is to use live vision first and reserve memory as a bounded fallback, then resume the planned route if neither yields a confirmed target. The current controlled experiment compares two search strategies; it does not yet implement that complete competition policy or a Choreo integration.
 
-## Onde o projeto está
+## Research notes
 
-Até aqui, a média dos oito cenários foi de **2,95 s com SGL e 3,33 s só com câmera** pra chegar perto de alguma peça. São oito posições de giro no mesmo campo simulado, com a mesma distribuição de bolas. Ainda não medi coleta, tempo de ciclo em partida ou desempenho com um piloto de verdade. O teste do controle usou entradas virtuais. O DualSense físico ficou pra próxima etapa.
+- [Bench setup and telemetry](docs/bancada.md)
+- [Experiment notebook and methodology](docs/caderno.md)
+- [Raw trial results](docs/angulos.csv)
+- [Interactive replay](docs/SGL.html) — download and open locally in a browser.
 
-Deixei o [caderno dos ensaios](docs/caderno.md) com as decisões e os números, o [replay da simulação](docs/SGL.html) com os cinco autônomos e a [ficha técnica](docs/bancada.md) com os controles e a configuração que usei. Os [dados brutos dos ensaios](docs/angulos.csv) ficam junto do código pra dar pra conferir de onde saiu cada resultado.
+The controller mapping is covered by virtual joystick tests. A physical DualSense and real camera still need validation at SENAI.

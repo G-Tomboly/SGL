@@ -1,63 +1,88 @@
-# Ficha da bancada
+# Simulation bench
 
-A base que usei foi a [mainCodeWithSimulation da Sharks](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e). Mantive os quatro módulos com DCMotorSim, a odometria, o controle de velocidade, o PathPlanner e o AdvantageKit. O ponto de entrada bloqueia execução no roboRIO.
+## Setup
 
-## Configuração da simulação
+The base is the Sharks MK4i drivetrain from [mainCodeWithSimulation](https://github.com/sharks9199/Swerve-MK4i/tree/c1da5c401e84b5696d14db17f907ef9e798d6e6e). Four simulated modules, odometry, velocity control, PathPlanner and AdvantageKit remain in the project. The entry point prevents running this experiment on a roboRIO.
 
-| Item | Configuração |
-|---|---|
-| Ambiente | WPILib 2026, GradleRIO 2026.2.1, Java 17 |
-| Simulação gráfica | WPILib: Simulate Robot Code, com Sim GUI |
+| Item | Configuration |
+| --- | --- |
+| Toolchain | WPILib 2026, GradleRIO 2026.2.1, Java 17 |
 | Linux | `bash gradlew simulateJava` |
 | Windows | `.\gradlew.bat simulateJava` |
-| Controle | DualSense por USB, System Joysticks → Robot Joysticks 0 |
-| Driver Station | DS Attached, aliança azul, Teleoperated pra pilotar |
-| Autônomo | Seleção em SGL/Autonomo com o robô desabilitado, seguida de Autonomous |
-| Painel | Elastic ou Glass em localhost, SmartDashboard/SGL/Campo como Field2d |
-| Trajetória | SmartDashboard/Arena |
-| Logs | AdvantageScope, NT4 em localhost ou arquivos .wpilog em logs |
+| Controller | DualSense, simulation Joystick[0] |
+| Teleop | DS Attached, blue alliance, Teleoperated |
+| Dashboard | Elastic or Glass, localhost |
+| Logs | AdvantageScope, live NT4 at localhost or .wpilog files in logs |
 
-A aliança azul é a referência porque as peças do cenário têm coordenadas fixas. O campo SGL/GiroInicialGraus começa em +115. Aceita os dois sentidos, de 45° a 150° em módulo. O valor é lido quando o cenário reinicia.
+I use the blue field reference because the simulated gamepieces occupy fixed field coordinates.
 
-## Controle
+## DualSense mapping
 
-Troquei o Joystick genérico pelo `CommandPS5Controller`. Já tava ficando chato ter que lembrar qual número era o R1 kkk. Agora dá pra ler `pad.R1()` e saber qual botão inicia a busca. A porta continua sendo a 0.
+The controller is a single `CommandPS5Controller(0)`. Buttons use the named WPILib methods. Stick inputs intentionally use raw indices so the simulator matches the requested native mapping rather than the standard WPILib axis enumeration.
 
-| Ação | DualSense | Modo Xbox |
-|---|---|---|
-| Translação relativa ao campo | Analógico esquerdo | Analógico esquerdo |
-| Giro | Analógico direito | Analógico direito |
-| Busca com memória | Segurar R1 | Segurar RB |
-| Busca só com câmera | Segurar L1 | Segurar LB |
-| Reiniciar cenário | Triângulo | Y |
-| Retirar a primeira bola | Círculo | B |
-| Alternar velocidade | Cruz | A |
+| Raw axis | Input | Robot command |
+| --- | --- | --- |
+| 0 | Left stick horizontal | `-getRawAxis(0)`, positive toward field +Y |
+| 1 | Left stick vertical | `-getRawAxis(1)`, positive toward field +X |
+| 3 | Right stick horizontal | `-getRawAxis(3)`, positive counterclockwise |
+| 2 | Unused | No rotation command |
 
-Deixei `SGL/MapeamentoXbox` desligado por padrão. Se o driver apresentar o controle como Xbox, essa opção ativa o `CommandXboxController`. Quando os dois botões de busca estão pressionados, a memória tem prioridade. Soltar os dois devolve o controle ao piloto.
+In Robot Simulation, drag the correct DualSense device from System Joysticks into Joystick[0]. Disable **Map gamepad** if present. Some Linux devices also expose the touchpad or motion sensors as separate joysticks. Choose the entry whose axes respond as described above. All three driving axes should be close to zero at rest. Verify the raw readings before enabling Teleoperated. This configuration is specific to the requested axis layout, not a universal DualSense mapping.
 
-No teste com `PS5ControllerSim`, conferi avanço, giro, reinício do cenário, troca de velocidade e retirada da bola. Também testei soltar R1 no meio da busca e desconectar durante a varredura com L1. Nos dois casos o estado passou pra Cancelado. Ainda falta conferir o mapeamento com o DualSense físico.
+| Button | Behavior |
+| --- | --- |
+| R1 | Hold for memory-assisted search |
+| L1 | Hold for camera-only search |
+| Triangle | Reset robot pose, map and gamepieces |
+| Circle | Remove the first gamepiece, when R1 is not held |
+| Cross | Toggle drivetrain speed mode |
 
-## O que aparece no painel
+R1 has priority if both search buttons are down. Releasing the search button returns control to the driver. The manual command requires enabled teleop and a connected joystick with sufficient axes and buttons. Loss of the controller cancels a held search. The Swerve retains its translation shaping, quadratic rotation and heading hold.
 
-- **SGL/Campo** mostra Visiveis, Memoria, Alvo e Gabarito. SGL/MostrarGabarito controla só a visualização das posições verdadeiras.
-- **SGL/Mapa** repete seis valores por peça, na ordem ID, x, y, confiança, idade em segundos e visibilidade em 0 ou 1.
-- **SGL/Estado**, **SGL/AlvoID** e **SGL/TempoBusca_s** acompanham a busca. O tempo exclui preparação e caminhos anteriores.
-- **SGL** é o comando nomeado no PathPlanner. TrackGamepiece continua registrado por compatibilidade com o TrackingFuel.
+## AdvantageScope (2D)
 
-## Como registrei os resultados
+Connect to localhost using live NT4. Use the 2D Field tab to avoid the additional 3D rendering overhead.
 
-O [teste de integração](../src/test/java/frc/robot/SglSimulationTest.java) usa a HAL, os módulos simulados e o scheduler. A cada ciclo, o relógio da simulação avança 20 ms. Cada rotina tem uma janela de 15 s. O critério de chegada é distância estimada de até 55 cm e erro angular menor que 0,14 rad. O teste também verifica a pose final perto da peça, com tolerância de 65 cm. A simulação não modela colisões, obstáculos, coleta, atraso de imagem nem derrapagem completa.
+| Field under `/AdvantageKit/RealOutputs` | Visualization |
+| --- | --- |
+| `Odometry/RobotVisual` | Robot |
+| `SGL/Visiveis` | Visible gamepiece positions |
+| `SGL/Memoria` | Remembered gamepiece positions |
+| `SGL/Alvo` | Selected target |
+| `SGL/Gabarito` | Simulated ground truth |
 
-A suíte completa corresponde a `bash gradlew test`. A exportação dos 19 ensaios e do replay usa Python 3 na raiz do projeto. Este é o comando equivalente em Linux com Gradle.
+Use independent marker/pose layers rather than a trajectory joining unrelated pieces. The same information is also available in the Field2d at `/SmartDashboard/SGL/Campo`. The `MostrarGabarito` flag only controls the displayed reference positions.
+
+In Line Graph, select the scalar topics directly under `/SmartDashboard/SGL`, not the pose arrays nested under `Campo`.
+
+| Topic | Graph destination | Meaning |
+| --- | --- | --- |
+| `Visiveis` | Left Axis | Visible count |
+| `Memoria` | Left Axis | Remembered count |
+| `TempoBusca_s` | Right Axis | Search elapsed seconds |
+| `Estado` | Discrete Fields | Search phase |
+| `AlvoID` | Discrete Fields | Selected target ID |
+| `ControleTeleop` | Discrete Fields | Driver input enabled |
+| `Controller/Forward`, `Strafe`, `Rotation` | Separate Line Graph | Signed joystick inputs before shaping |
+
+The `Mapa` array repeats six values per track: ID, x, y, confidence score, age in seconds and visibility (0 or 1). Existing Portuguese topic names and phase strings remain unchanged to preserve saved layouts and replay compatibility.
+
+## Repeatable autonomous scenarios
+
+Select a routine in `SGL/Autonomo` while disabled, then enable Autonomous. Reset the scenario before each trial. Adjust `SGL/GiroInicialGraus` before reset to choose a signed angle between 45° and 150° in magnitude.
+
+- **SGL | Memoria** — observe, rotate away, then use memory.
+- **SGL | So camera** — same setup, camera-only search.
+- **SGL | Peca retirada** — remove the first gamepiece after rotation and test rejection.
+- **TrackingFuel** — existing PathPlanner route followed by the named search command.
+- **AutoSquare** — existing trajectory regression.
+
+The integration test runs the HAL, simulated modules and command scheduler at 20 ms intervals. Each routine has a 15 s window. Arrival requires estimated distance at most 0.55 m and angular error below 0.14 rad; the test also checks the final pose within 0.65 m of a piece. Collision, collection, complete slip dynamics and camera latency are not modeled.
+
+To regenerate the 19 trial rows and five replays from the Java tests:
 
 ```bash
 SGL_REPLAY=1 bash gradlew test --tests frc.robot.SglSimulationTest --rerun-tasks --console=plain > ensaio.log && python3 docs/exportar.py < ensaio.log
 ```
 
-O [replay](SGL.html) é um HTML independente que funciona localmente no navegador depois do download. O GitHub exibe o código na página do arquivo. As cinco gravações vêm do ensaio de +115°, com uma amostra a cada 100 ms e coordenadas arredondadas. A gravação termina no primeiro estado final ou ao atingir 15 s. O gabarito usa a disposição fixa definida em [Scene.java](../src/main/java/frc/robot/sharks/sgl/Scene.java).
-
-O modo Pilotar livremente é uma demonstração cinemática simplificada com WASD, Q/E e espaço ou analógicos e R1. Ele usa posição ideal, IDs fixos e seleção por proximidade. Os números da pesquisa vêm exclusivamente dos testes Java.
-
-Voltei no [commit do PS5](https://github.com/sharks9199/Swerve-MK4i/commit/53f387e617d00db1a697a0a50ca46478c0c5d50f) pra conferir os analógicos. A ordem já era a mesma. O que tinha ficado de fora no SGL era a curva cúbica da translação, o giro quadrático e a referência do piloto por aliança. Mantive o SnapController e os limites atuais da base.
-
-Na porta 0, com o perfil nativo, frente usa −Axis[1], esquerda −Axis[0] e giro anti-horário −Axis[2]. Se o analógico direito mexer no Axis[4] com Map gamepad ativo, o perfil correspondente é SGL/MapeamentoXbox ligado. A numeração depende do driver.
+The HTML replay runs locally in a browser. It samples the +115° trials at 10 Hz. Free-drive mode is a separate kinematic illustration using WASD, Q/E and Space, or a browser gamepad with its own standard axis mapping. The research numbers come from the Java integration tests, not this browser illustration.
