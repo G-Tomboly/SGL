@@ -10,13 +10,11 @@
         "sidebar": {
           "width": 275,
           "expanded": [
-            "/AdvantageKit",
-            "/AdvantageKit/RealOutputs",
-            "/AdvantageKit/RealOutputs/Inserir",
-            "/AdvantageKit/RealOutputs/Inserir/2D",
-            "/AdvantageKit/RealOutputs/Inserir/2D/Robo",
-            "/AdvantageKit/RealOutputs/Inserir/2D/Fuels",
-            "/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos"
+            "/Inserir",
+            "/Inserir/2D",
+            "/Inserir/2D/Robo",
+            "/Inserir/2D/Fuels",
+            "/Inserir/2D/Fuels/Circulos"
           ]
         },
         "tabs": {
@@ -29,7 +27,7 @@
                 "sources": [
                   {
                     "type": "robot",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Robo/Fisico",
+                    "logKey": "NT:/Inserir/2D/Robo/Fisico",
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
@@ -38,7 +36,7 @@
                   },
                   {
                     "type": "ghost",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Robo/Odometria",
+                    "logKey": "NT:/Inserir/2D/Robo/Odometria",
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
@@ -47,7 +45,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/CameraFOV",
+                    "logKey": "NT:/Inserir/2D/SGL/CameraFOV",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -57,7 +55,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Rastro",
+                    "logKey": "NT:/Inserir/2D/SGL/Rastro",
                     "logType": "Pose2d[]",
                     "visible": false,
                     "options": {
@@ -67,7 +65,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Alvo/Circulo/001",
+                    "logKey": "NT:/Inserir/2D/SGL/Alvo/Circulo/001",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -77,7 +75,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Alvo/Direcao",
+                    "logKey": "NT:/Inserir/2D/SGL/Alvo/Direcao",
                     "logType": "Pose2d[]",
                     "visible": false,
                     "options": {
@@ -87,7 +85,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Autonomo/Trajetoria",
+                    "logKey": "NT:/Inserir/2D/Autonomo/Trajetoria",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -97,7 +95,7 @@
                   },
                   {
                     "type": "ghost",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Autonomo/PoseAlvo",
+                    "logKey": "NT:/Inserir/2D/Autonomo/PoseAlvo",
                     "logType": "Pose2d[]",
                     "visible": false,
                     "options": {
@@ -106,7 +104,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos/001",
+                    "logKey": "NT:/Inserir/2D/Fuels/Circulos/001",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -116,7 +114,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos/002",
+                    "logKey": "NT:/Inserir/2D/Fuels/Circulos/002",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -126,7 +124,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos/003",
+                    "logKey": "NT:/Inserir/2D/Fuels/Circulos/003",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -136,7 +134,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos/004",
+                    "logKey": "NT:/Inserir/2D/Fuels/Circulos/004",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -146,7 +144,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos/005",
+                    "logKey": "NT:/Inserir/2D/Fuels/Circulos/005",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -156,7 +154,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/Fuels/Circulos/006",
+                    "logKey": "NT:/Inserir/2D/Fuels/Circulos/006",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -166,7 +164,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Visiveis/Circulos/001",
+                    "logKey": "NT:/Inserir/2D/SGL/Visiveis/Circulos/001",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -176,7 +174,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Visiveis/Circulos/002",
+                    "logKey": "NT:/Inserir/2D/SGL/Visiveis/Circulos/002",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -186,7 +184,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Visiveis/Circulos/003",
+                    "logKey": "NT:/Inserir/2D/SGL/Visiveis/Circulos/003",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -196,7 +194,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Visiveis/Circulos/004",
+                    "logKey": "NT:/Inserir/2D/SGL/Visiveis/Circulos/004",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -206,7 +204,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Visiveis/Circulos/005",
+                    "logKey": "NT:/Inserir/2D/SGL/Visiveis/Circulos/005",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -216,7 +214,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Visiveis/Circulos/006",
+                    "logKey": "NT:/Inserir/2D/SGL/Visiveis/Circulos/006",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -226,7 +224,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Memoria/Circulos/001",
+                    "logKey": "NT:/Inserir/2D/SGL/Memoria/Circulos/001",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -236,7 +234,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Memoria/Circulos/002",
+                    "logKey": "NT:/Inserir/2D/SGL/Memoria/Circulos/002",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -246,7 +244,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Memoria/Circulos/003",
+                    "logKey": "NT:/Inserir/2D/SGL/Memoria/Circulos/003",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -256,7 +254,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Memoria/Circulos/004",
+                    "logKey": "NT:/Inserir/2D/SGL/Memoria/Circulos/004",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -266,7 +264,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Memoria/Circulos/005",
+                    "logKey": "NT:/Inserir/2D/SGL/Memoria/Circulos/005",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -276,7 +274,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/2D/SGL/Memoria/Circulos/006",
+                    "logKey": "NT:/Inserir/2D/SGL/Memoria/Circulos/006",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -301,7 +299,7 @@
                 "discreteSources": [
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/SGL/Visiveis",
+                    "logKey": "NT:/Inserir/Graficos/SGL/Visiveis",
                     "logType": "Number",
                     "visible": true,
                     "options": {
@@ -310,7 +308,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/SGL/Memoria",
+                    "logKey": "NT:/Inserir/Graficos/SGL/Memoria",
                     "logType": "Number",
                     "visible": true,
                     "options": {
@@ -319,7 +317,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/SGL/TempoBusca_s",
+                    "logKey": "NT:/Inserir/Graficos/SGL/TempoBusca_s",
                     "logType": "Number",
                     "visible": true,
                     "options": {
@@ -328,7 +326,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/SGL/AlvoID",
+                    "logKey": "NT:/Inserir/Graficos/SGL/AlvoID",
                     "logType": "Number",
                     "visible": true,
                     "options": {
@@ -337,7 +335,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/SGL/Estado",
+                    "logKey": "NT:/Inserir/Graficos/SGL/Estado",
                     "logType": "String",
                     "visible": true,
                     "options": {
@@ -346,7 +344,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/SGL/CameraFresh",
+                    "logKey": "NT:/Inserir/Graficos/SGL/CameraFresh",
                     "logType": "Boolean",
                     "visible": true,
                     "options": {
@@ -355,7 +353,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "NT:/AdvantageKit/RealOutputs/Inserir/Graficos/Simulacao/QuantidadeFuels",
+                    "logKey": "NT:/Inserir/Graficos/Simulacao/QuantidadeFuels",
                     "logType": "Number",
                     "visible": true,
                     "options": {

@@ -19,10 +19,15 @@ no layout, não no protocolo de telemetria. O arquivo pode ser regenerado com
 
 ## Inserir manualmente
 
-Todos os sinais mais úteis têm um atalho no mesmo local:
+Todos os sinais mais úteis são publicados em tópicos NT4 tipados na raiz
+`/Inserir`. O AdvantageScope deve mostrá-la como uma seção própria da barra lateral,
+sem precisar expandir AdvantageKit. Também espelhamos os mesmos dados em
+`AdvantageKit/RealOutputs/Inserir` para análise de logs e compatibilidade com layouts antigos.
+Se a seção não estiver visível, procure `Inserir/Status/Publicacao` ou confira a conexão
+ao simulador. `Fuels` é específica do modo SIM.
 
 ```text
-AdvantageKit / RealOutputs / Inserir
+Inserir
 ├── 2D
 │   ├── Robo
 │   │   ├── Fisico                 Robot — posição verdadeira (somente SIM)
@@ -80,5 +85,5 @@ objetos físicos ativos.
 `CircleOverlayTest` valida o raio, o fechamento independente de cada círculo,
 o preenchimento inicial dos seis slots, a retirada de peças, a expansão de uma cena
 com 120 elementos e a limpeza de slots mesmo no intervalo de limitação de taxa.
-O preset JSON é gerado a partir dos mesmos nomes e tipos publicados. Faça a conferência
+O teste `AdvantageScopeNetworkTest` assina os tópicos NT4 reais, confere o tipo estruturado, os seis slots e a limpeza após remoção. O teste físico também confere os tópicos gerados pelo Drive. O preset JSON é gerado a partir dos mesmos nomes e tipos publicados. Faça a conferência
 visual na GUI da versão instalada, especialmente após atualização do AdvantageScope.

@@ -7,6 +7,7 @@ import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
@@ -34,6 +35,12 @@ class MapleSimulationSmokeTest {
       assertEquals(9, MapleSimulationWorld.odometrySampleIndex(0));
       assertEquals(39, MapleSimulationWorld.odometrySampleIndex(3));
       assertEquals(MapleSimulationWorld.START_POSE, drive.getPose());
+      drive.periodic();
+      try (var centers = NetworkTableInstance.getDefault()
+               .getStructArrayTopic("/Inserir/2D/Fuels/Centros", Pose2d.struct)
+               .subscribe(new Pose2d[0])) {
+        assertEquals(6, centers.get().length, "live Fuel centers are advertised from the first periodic cycle");
+      }
 
       Pose2d start = world.pose();
       for (int i = 0; i < 50; i++) cycle(drive, new ChassisSpeeds(.8, 0, 0));
@@ -70,6 +77,15 @@ class MapleSimulationSmokeTest {
       world.removeTrainingTarget();
       for (int i = 0; i < 14; i++) cameraCycle(drive, detector, inputs);
       assertEquals(1, world.fuelPoses().size(), "remove actual body from MapleSim");
+      try (var centers = NetworkTableInstance.getDefault()
+               .getStructArrayTopic("/Inserir/2D/Fuels/Centros", Pose2d.struct)
+               .subscribe(new Pose2d[0]);
+           var removed = NetworkTableInstance.getDefault()
+               .getStructArrayTopic("/Inserir/2D/Fuels/Circulos/002", Pose2d.struct)
+               .subscribe(new Pose2d[0])) {
+        assertEquals(1, centers.get().length, "dashboard tracks physical removal");
+        assertEquals(0, removed.get().length, "unused circle slot is empty");
+      }
       assertEquals(0, inputs.detections.length, "detector does not report removed fuel");
     } finally {
       DriverStationSim.setEnabled(false);

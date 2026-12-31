@@ -3,17 +3,23 @@ package frc.robot.sharks.telemetry;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import java.util.List;
-import org.littletonrobotics.junction.Logger;
+import edu.wpi.first.networktables.NetworkTableInstance;
 
 /**
- * Curated, read-only telemetry for the team's dashboard. All display signals live
- * under RealOutputs/Inserir; the original subsystem logs remain available for diagnosis.
+ * Curated, read-only telemetry for the team's dashboard. Live signals are published
+ * directly under /Inserir and mirrored to AdvantageKit/RealOutputs/Inserir for log playback.
  * Nothing in this class feeds back into robot control or the localization estimator.
  */
-public final class AdvantageScopeView {
+public final class AdvantageScopeView implements AutoCloseable {
   private static final String FIELD = "Inserir/2D/";
   private static final String GRAPH = "Inserir/Graficos/";
   private static final int TRAINING_SLOTS = 6;
+  private final ScopeOutput output;
+
+  public AdvantageScopeView() { this(NetworkTableInstance.getDefault()); }
+  AdvantageScopeView(NetworkTableInstance instance) { output = new ScopeOutput(instance); }
+
+  @Override public void close() { output.close(); }
 
   // The 2026 MapleSim fuel collider has a 7.5 cm radius. SGL rings are deliberately
   // larger to distinguish uncertain camera estimates from the physical piece.
@@ -33,48 +39,49 @@ public final class AdvantageScopeView {
 
   public void publishDrive(Pose2d estimate, ChassisSpeeds speed,
       List<Pose2d> path, List<Pose2d> pathTarget) {
-    Logger.recordOutput(FIELD + "Robo/Odometria", estimate);
-    Logger.recordOutput(FIELD + "Autonomo/Trajetoria", path.toArray(Pose2d[]::new));
-    Logger.recordOutput(FIELD + "Autonomo/PoseAlvo", pathTarget.toArray(Pose2d[]::new));
-    Logger.recordOutput(GRAPH + "Drive/Velocidade_mps",
+    output.put("Inserir/Status/Publicacao", "Sharks 2027 - NT direto");
+    output.put(FIELD + "Robo/Odometria", estimate);
+    output.put(FIELD + "Autonomo/Trajetoria", path.toArray(Pose2d[]::new));
+    output.put(FIELD + "Autonomo/PoseAlvo", pathTarget.toArray(Pose2d[]::new));
+    output.put(GRAPH + "Drive/Velocidade_mps",
         Math.hypot(speed.vxMetersPerSecond, speed.vyMetersPerSecond));
-    Logger.recordOutput(GRAPH + "Drive/VelocidadeAngular_rad_s", speed.omegaRadiansPerSecond);
+    output.put(GRAPH + "Drive/VelocidadeAngular_rad_s", speed.omegaRadiansPerSecond);
   }
 
   public void publishPhysics(Pose2d truth, Pose2d estimate, List<Pose2d> centers,
       String scene, double now) {
-    Logger.recordOutput(FIELD + "Robo/Fisico", truth);
-    Logger.recordOutput(FIELD + "Fuels/Centros", centers.toArray(Pose2d[]::new));
-    Logger.recordOutput(GRAPH + "Simulacao/QuantidadeFuels", centers.size());
-    Logger.recordOutput(GRAPH + "Simulacao/ErroPose_m",
+    output.put(FIELD + "Robo/Fisico", truth);
+    output.put(FIELD + "Fuels/Centros", centers.toArray(Pose2d[]::new));
+    output.put(GRAPH + "Simulacao/QuantidadeFuels", centers.size());
+    output.put(GRAPH + "Simulacao/ErroPose_m",
         estimate.getTranslation().getDistance(truth.getTranslation()));
-    Logger.recordOutput(GRAPH + "Simulacao/Cena", scene);
-    fuel.publish(centers, now, Logger::recordOutput);
+    output.put(GRAPH + "Simulacao/Cena", scene);
+    fuel.publish(centers, now, output::put);
   }
 
   public void publishSgl(List<Pose2d> seen, List<Pose2d> remembered, List<Pose2d> fov,
       List<Pose2d> trail, double now, int detectionCount, boolean cameraFresh) {
-    Logger.recordOutput(FIELD + "SGL/CameraFOV", fov.toArray(Pose2d[]::new));
-    Logger.recordOutput(FIELD + "SGL/Rastro", trail.toArray(Pose2d[]::new));
-    Logger.recordOutput(FIELD + "SGL/Visiveis/Centros", seen.toArray(Pose2d[]::new));
-    Logger.recordOutput(FIELD + "SGL/Memoria/Centros", remembered.toArray(Pose2d[]::new));
-    Logger.recordOutput(GRAPH + "SGL/Visiveis", seen.size());
-    Logger.recordOutput(GRAPH + "SGL/Deteccoes", detectionCount);
-    Logger.recordOutput(GRAPH + "SGL/Memoria", remembered.size());
-    Logger.recordOutput(GRAPH + "SGL/CameraFresh", cameraFresh);
-    visible.publish(seen, now, Logger::recordOutput);
-    memory.publish(remembered, now, Logger::recordOutput);
+    output.put(FIELD + "SGL/CameraFOV", fov.toArray(Pose2d[]::new));
+    output.put(FIELD + "SGL/Rastro", trail.toArray(Pose2d[]::new));
+    output.put(FIELD + "SGL/Visiveis/Centros", seen.toArray(Pose2d[]::new));
+    output.put(FIELD + "SGL/Memoria/Centros", remembered.toArray(Pose2d[]::new));
+    output.put(GRAPH + "SGL/Visiveis", seen.size());
+    output.put(GRAPH + "SGL/Deteccoes", detectionCount);
+    output.put(GRAPH + "SGL/Memoria", remembered.size());
+    output.put(GRAPH + "SGL/CameraFresh", cameraFresh);
+    visible.publish(seen, now, output::put);
+    memory.publish(remembered, now, output::put);
   }
 
   /** A target circle exists only while a field-positioned memory target exists. */
   public void publishSearch(List<Pose2d> targetPoses, List<Pose2d> bearing, String phase,
       int targetId, double elapsed, double confidence, double now) {
-    Logger.recordOutput(FIELD + "SGL/Alvo/Centro", targetPoses.toArray(Pose2d[]::new));
-    Logger.recordOutput(FIELD + "SGL/Alvo/Direcao", bearing.toArray(Pose2d[]::new));
-    target.publish(targetPoses, now, Logger::recordOutput);
-    Logger.recordOutput(GRAPH + "SGL/Estado", phase);
-    Logger.recordOutput(GRAPH + "SGL/AlvoID", targetId);
-    Logger.recordOutput(GRAPH + "SGL/TempoBusca_s", elapsed);
-    Logger.recordOutput(GRAPH + "SGL/ConfiancaAlvo", confidence);
+    output.put(FIELD + "SGL/Alvo/Centro", targetPoses.toArray(Pose2d[]::new));
+    output.put(FIELD + "SGL/Alvo/Direcao", bearing.toArray(Pose2d[]::new));
+    target.publish(targetPoses, now, output::put);
+    output.put(GRAPH + "SGL/Estado", phase);
+    output.put(GRAPH + "SGL/AlvoID", targetId);
+    output.put(GRAPH + "SGL/TempoBusca_s", elapsed);
+    output.put(GRAPH + "SGL/ConfiancaAlvo", confidence);
   }
 }

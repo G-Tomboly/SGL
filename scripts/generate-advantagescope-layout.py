@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-ROOT = "NT:/AdvantageKit/RealOutputs/Inserir/"
+ROOT = "NT:/Inserir/"
 DEST = Path(__file__).resolve().parents[1] / "dashboards/advantagescope/Sharks-2027-2D.json"
 
 
@@ -60,11 +60,11 @@ def render_layout():
         discrete("SGL/CameraFresh", "Boolean", "#858584"),
         discrete("Simulacao/QuantidadeFuels", "Number", "#e5b31b"),
     ]
-    base = "/AdvantageKit/RealOutputs/Inserir"
+    base = "/Inserir"
     return {"version": "26.0.1", "hubs": [{
         "x": 50, "y": 50, "width": 1280, "height": 900,
         "state": {"sidebar": {"width": 275, "expanded": [
-            "/AdvantageKit", "/AdvantageKit/RealOutputs", base, base + "/2D",
+            base, base + "/2D",
             base + "/2D/Robo", base + "/2D/Fuels", base + "/2D/Fuels/Circulos",
         ]}, "tabs": {"selected": 0, "tabs": [
             tab(2, "Sharks | Campo 2D", {"sources": field, "orientation": 0, "size": "medium"}, 9199, 300),
