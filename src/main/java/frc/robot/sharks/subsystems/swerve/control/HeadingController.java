@@ -219,6 +219,7 @@ public final class HeadingController {
   }
 
   private void atualizarTuningDoElastic() {
+    if (!Constants.tuningAllowed()) return;
 
     double novoKP =
         MathUtil.clamp(tuningNumber("kP", kP), 0.0, 60.0);

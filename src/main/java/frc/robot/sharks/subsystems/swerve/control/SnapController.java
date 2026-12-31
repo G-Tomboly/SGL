@@ -31,6 +31,7 @@ public final class SnapController {
     SmartDashboard.setDefaultNumber("DriveTuning/TranslationExpo", expo);
   }
   public void atualizarTuning() {
+    if (!Constants.tuningAllowed()) return;
     enabled = SmartDashboard.getBoolean("DriveTuning/SnapEnabled", true);
     double d = SmartDashboard.getNumber("DriveTuning/TranslationDeadband", deadband);
     double e = SmartDashboard.getNumber("DriveTuning/TranslationExpo", expo);

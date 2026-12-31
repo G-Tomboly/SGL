@@ -40,7 +40,7 @@ def deployArtifact = deploy.targets.roborio.artifacts.frcJava
 
 wpi.java.debugJni = false
 
-def includeDesktopSupport = true
+def includeDesktopSupport = false
 
 dependencies {
     annotationProcessor wpi.java.deps.wpilibAnnotations()
@@ -69,8 +69,7 @@ dependencies {
 
 test {
     useJUnitPlatform()
-    forkEvery = 1
-    testLogging.showStandardStreams = true
+    testLogging { exceptionFormat = 'full' }
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
 

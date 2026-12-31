@@ -33,7 +33,7 @@ import edu.wpi.first.wpilibj.RobotBase;
 /**
  * Robot-wide constants.
  *
- * <p>This class should not be used for any logic; it only holds numeric, boolean and string values
+ * <p>This class holds numeric, boolean and string values and runtime-mode configuration
  * grouped by subsystem. Hardware calibration values (encoder offsets, sensor mounting) live in
  * {@link OffsetsConstants}.
  */
@@ -48,10 +48,17 @@ public final class Constants {
   /** Current runtime mode: {@code REAL} on a roboRIO, otherwise {@link #MODO_SIMULACAO}. */
   public static final Mode MODO_ATUAL = RobotBase.isReal() ? Mode.REAL : MODO_SIMULACAO;
 
-  /** true: rearme manual BACK; false: rearme automatico seguro em teleop.
+  /** true: rearme manual Create; false: rearme automatico seguro em teleop.
    * Intertravamentos de falhas presentes e do Driver Station permanecem ativos.
    */
   public static final boolean SEGURANCA_ATIVA = true;
+
+  /** Explicit pit-only switch. Keep false in competition; SIM always allows live tuning. */
+  public static final boolean TUNING_REAL_HABILITADO = false;
+
+  public static boolean tuningAllowed() {
+    return MODO_ATUAL == Mode.SIM || (MODO_ATUAL == Mode.REAL && TUNING_REAL_HABILITADO);
+  }
 
   /** Robot runtime modes. */
   public enum Mode {
@@ -223,13 +230,8 @@ public final class Constants {
     /** Steer motor to module gear reduction. */
     private static final double REDUCAO_DIRECAO = 150.0 / 7.0;
 
-    /**
-     * Wheel radius, computed from a 0.0964 m diameter.
-     *
-     * <p>NOTE: the original inline comment stated "96.8 mm = 48.4 mm", which does not match this
-     * value. Verify the real wheel diameter.
-     */
-    private static final Distance RAIO_RODA = Meters.of(0.0508);
+    /** Previously measured loaded radius: 48.2 mm. Re-measure with 2027 bumpers and battery. */
+    private static final Distance RAIO_RODA = Meters.of(0.0482);
 
     private static final boolean INVERTER_LADO_ESQUERDO_ANTIGO = true;
     private static final boolean INVERTER_LADO_DIREITO_ANTIGO = false;
@@ -455,7 +457,7 @@ public final class Constants {
   /** PathPlanner path-following parameters. */
   public static final class Autonomo {
     /** Additional autonomous voltage FF; initial physical estimate, validate in SIM/REAL. */
-    public static final boolean FF_AUTONOMO_HABILITADO = true;
+    public static final boolean FF_AUTONOMO_HABILITADO = false; // activate after characterizing extra feedforward
     /** Use a measured kA (V per m/s²) only after validation. Zero uses projected motor-force model. */
     public static final double FF_KA_VOLTS_POR_MPS2 = 0.001;
     /** Suppress planned FF when safety/ramp limits substantially change the request. */
@@ -483,11 +485,11 @@ public final class Constants {
     public static final double CORRECAO_KP_ROTACAO = 4.0;
     public static final double CORRECAO_MAX_MPS = 0.75;
     public static final double CORRECAO_MAX_OMEGA_RAD_S = Math.toRadians(90.0);
-    public static final double CORRECAO_TOLERANCIA_M = 0.001;
+    public static final double CORRECAO_TOLERANCIA_M = 0.025;
     public static final double CORRECAO_TOLERANCIA_RAD = Math.toRadians(1.5);
-    public static final double CORRECAO_TOLERANCIA_MPS = 0.01;
+    public static final double CORRECAO_TOLERANCIA_MPS = 0.05;
     public static final double CORRECAO_TOLERANCIA_OMEGA_RAD_S = Math.toRadians(4.0);
-    public static final int CORRECAO_CICLOS_ESTAVEIS = 25;
+    public static final int CORRECAO_CICLOS_ESTAVEIS = 10;
     public static final double CORRECAO_TIMEOUT_S = 3;
 
     private Autonomo() {}
@@ -495,10 +497,7 @@ public final class Constants {
 
   /** Limelight / AprilTag vision parameters. */
   public static final class Vision {
-    // A area ta da Limelight e uma proxy de proximidade, nao distancia em metros.
-    // Valor inicial (~0.5 m); medir ta com a peca a 0.5 m para ajuste fino.
-    public static final boolean APROXIMACAO_GAMEPIECE_HABILITADA = true;
-    public static final double AREA_PARADA_GAMEPIECE_PERCENT = 10.0;
+    // Raw vision telemetry only; gamepiece acquisition policy lives in SglConfig.
     public static final double IDADE_MAXIMA_GAMEPIECE_S = 0.50;
     public static final edu.wpi.first.apriltag.AprilTagFields CAMPO =
         edu.wpi.first.apriltag.AprilTagFields.k2026RebuiltAndymark; //Preciso alterar quando lançar a temporada.

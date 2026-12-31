@@ -1,6 +1,5 @@
 package frc.robot.sharks.commands.swerve;
 
-import com.pathplanner.lib.path.PathPlannerPath;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -16,17 +15,17 @@ import org.littletonrobotics.junction.Logger;
 /** Corrige a pose final de um path com velocidade final zero, sem resetar a odometria. */
 public final class DriveToPose extends Command {
   private final Drive drive;
-  private final String pathName;
+  private String pathName = "";
+  private long poseRevision;
   private final Timer timer = new Timer();
   private Pose2d target;
   private int stableCycles;
   private double timeoutSeconds = Autonomo.CORRECAO_TIMEOUT_S;
 
-  public DriveToPose(Drive drive, String pathName) {
+  public DriveToPose(Drive drive) {
     this.drive = drive;
-    this.pathName = pathName;
     addRequirements(drive);
-    setName("Corrigir " + pathName);
+    setName("CorrectPath");
   }
 
   @Override
@@ -35,38 +34,24 @@ public final class DriveToPose extends Command {
     stableCycles = 0;
     timeoutSeconds = AutoTuning.lerDoDashboard().correcaoTimeoutS();
     timer.restart();
-    drive.stop();
-    publishStatus("Iniciando");
-    try {
-      // Usar o mesmo path e a mesma transformacao de alianca do seguidor.
-      PathPlannerPath path = PathPlannerPath.fromPathFile(pathName);
-      if (Math.abs(path.getGoalEndState().velocityMPS()) > 1e-6) {
-        throw new IllegalArgumentException("Correcao final exige velocidade final zero");
-      }
-      if (!path.preventFlipping && DriverStation.getAlliance().orElse(DriverStation.Alliance.Blue)
-          == DriverStation.Alliance.Red) {
-        path = path.flipPath();
-      }
-      var poses = path.getPathPoses();
-      target = new Pose2d(poses.get(poses.size() - 1).getTranslation(), path.getGoalEndState().rotation());
-      if (!Double.isFinite(target.getX()) || !Double.isFinite(target.getY())
-          || !Double.isFinite(target.getRotation().getRadians())) {
-        target = null;
-        throw new IllegalArgumentException("Pose final invalida");
-      }
-      drive.publicarAlvoCorrecao(target);
-      publishStatus("Corrigindo");
-    } catch (Exception ex) {
-      target = null;
-      DriverStation.reportError("Falha ao carregar pose final de " + pathName + ": " + ex.getMessage(), false);
-      publishStatus("Path invalido");
+    drive.stopImmediately();
+    pathName = "";
+    poseRevision = drive.getPoseRevision();
+    var completed = drive.takeCorrectionTarget();
+    if (completed.isEmpty() || drive.isSafetyBlocked() || poseRevision != drive.getPoseRevision() || !DriverStation.isAutonomousEnabled()) {
+      publishStatus("Sem path concluido elegivel");
+      return;
     }
+    pathName = completed.get().pathName();
+    target = completed.get().pose();
+    drive.publicarAlvoCorrecao(target);
+    publishStatus("Corrigindo");
   }
 
   @Override
   public void execute() {
-    if (target == null || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()) {
-      drive.stop();
+    if (target == null || drive.isSafetyBlocked() || poseRevision != drive.getPoseRevision() || !DriverStation.isAutonomousEnabled()) {
+      drive.stopImmediately();
       return;
     }
     Pose2d current = drive.getPose();
@@ -85,19 +70,19 @@ public final class DriveToPose extends Command {
 
   @Override
   public boolean isFinished() {
-    return target == null || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()
+    return target == null || drive.isSafetyBlocked() || poseRevision != drive.getPoseRevision() || !DriverStation.isAutonomousEnabled()
         || stableCycles >= Autonomo.CORRECAO_CICLOS_ESTAVEIS
         || timer.hasElapsed(timeoutSeconds);
   }
 
   @Override
   public void end(boolean interrupted) {
-    drive.stop();
+    drive.stopImmediately();
     timer.stop();
-    if (interrupted || drive.isSafetyBlocked() || !DriverStation.isAutonomousEnabled()) {
+    if (interrupted || drive.isSafetyBlocked() || poseRevision != drive.getPoseRevision() || !DriverStation.isAutonomousEnabled()) {
       publishStatus("Interrompido");
     } else if (target == null) {
-      publishStatus("Path invalido");
+      publishStatus("Sem path concluido elegivel");
     } else if (stableCycles >= Autonomo.CORRECAO_CICLOS_ESTAVEIS) {
       publishStatus("Pose atingida");
     } else {
@@ -111,6 +96,6 @@ public final class DriveToPose extends Command {
     SmartDashboard.putString("Autonomo/Correcao/Status", status);
     Logger.recordOutput("Autonomo/Correcao/Path", pathName);
     Logger.recordOutput("Autonomo/Correcao/Status", status);
-    Logger.recordOutput("Autonomo/Correcao/" + pathName + "/Status", status);
+    if (!pathName.isBlank()) Logger.recordOutput("Autonomo/Correcao/" + pathName + "/Status", status);
   }
 }
