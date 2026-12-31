@@ -68,6 +68,7 @@ frc.robot/
 - [Bancada, testes e critérios de aceitação](docs/2027/04-validacao.md)
 - [Convenções de desenvolvimento e extensão](docs/2027/05-desenvolvimento.md)
 - [MapleSim: física, controles, cenas e testes](docs/2027/06-maplesim.md)
+- [AdvantageScope: painel 2D, círculos das Fuel e pasta Inserir](docs/2027/07-advantagescope.md)
 
 Documentos anteriores, calibrações, arquivos de PathPlanner, pipelines e modelos de visualização
 continuam disponíveis. Não confunda simulação de movimento com validação física do robô.

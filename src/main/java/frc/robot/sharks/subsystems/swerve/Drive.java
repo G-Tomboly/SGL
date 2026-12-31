@@ -55,6 +55,7 @@ import frc.robot.sharks.subsystems.swerve.gyro.GyroIOInputsAutoLogged;
 import frc.robot.sharks.subsystems.swerve.gyro.GyroIOReal;
 import frc.robot.sharks.subsystems.swerve.gyro.GyroIOSim;
 import frc.robot.sharks.simulation.MapleSimulationWorld;
+import frc.robot.sharks.telemetry.AdvantageScopeView;
 import frc.robot.sharks.subsystems.swerve.module.Module;
 import frc.robot.sharks.subsystems.swerve.module.ModuleIO;
 import frc.robot.sharks.subsystems.swerve.module.ModuleIOReal;
@@ -82,6 +83,7 @@ import org.littletonrobotics.junction.Logger;
 public class Drive extends SubsystemBase {
 
   private final Field2d arena = new Field2d();
+  private final AdvantageScopeView scopeView = new AdvantageScopeView();
   /** Odometry sampling frequency, in Hz (250 on CAN FD, 100 on classic CAN). */
   public static final double ODOMETRY_FREQUENCY = Constants.Swerve.CAN_BUS.isNetworkFD() ? 250.0 : 100.0;
 
@@ -523,6 +525,7 @@ public class Drive extends SubsystemBase {
       var fuel = simulation.fuelPoses();
       Logger.recordOutput("Simulation/GroundTruthPose", truth);
       Logger.recordOutput("Simulation/Fuel", fuel.toArray(Pose2d[]::new));
+      scopeView.publishPhysics(truth, getPose(), fuel, simulation.scene(), Timer.getFPGATimestamp());
       Logger.recordOutput("Simulation/ActualChassisSpeeds",
           simulation.drivetrain().getDriveTrainSimulatedChassisSpeedsRobotRelative());
       Logger.recordOutput("Simulation/PoseErrorM", getPose().getTranslation().getDistance(truth.getTranslation()));
@@ -620,6 +623,8 @@ public class Drive extends SubsystemBase {
     }
     arena.setRobotPose(getPose());
     ChassisSpeeds velocidadesMedidas = getChassisSpeeds();
+    scopeView.publishDrive(getPose(), velocidadesMedidas,
+        arena.getObject("Trajetoria").getPoses(), arena.getObject("Alvo").getPoses());
     SmartDashboard.putNumber("Sharks/VelocidadeRealMps",
         Math.hypot(velocidadesMedidas.vxMetersPerSecond, velocidadesMedidas.vyMetersPerSecond));
     SmartDashboard.putNumber("Sharks/HeadingGraus", getHeading().getDegrees());
