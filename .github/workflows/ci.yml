@@ -15,6 +15,7 @@ jobs:
           java-version: '17'
       - run: bash scripts/test-sgl.sh
       - run: bash scripts/test-maple-timing.sh
+      - run: python3 scripts/generate-advantagescope-layout.py --check
   build-and-test:
     runs-on: ubuntu-latest
     steps:

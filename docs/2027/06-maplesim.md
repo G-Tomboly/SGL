@@ -84,7 +84,9 @@ o algoritmo invalidá-la. Uma peça empurrada também muda de posição na câme
 
 ## AdvantageScope 2D
 
-Conecte a localhost/NetworkTables. Use campo 2026 REBUILT, origem da aliança azul:
+Conecte a localhost/NetworkTables. Use campo 2026 REBUILT, origem da aliança azul.
+O [painel 2D e a pasta Inserir](07-advantagescope.md) organizam os sinais abaixo
+e publicam também contornos circulares individuais para as Fuel:
 
 - `Odometry/Robot` (pose estimada) e `Simulation/GroundTruthPose` (pose física).
 - `Simulation/Fuel` (Pose2d[] das peças físicas no chão).

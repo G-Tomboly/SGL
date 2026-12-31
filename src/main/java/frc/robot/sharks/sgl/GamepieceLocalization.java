@@ -8,6 +8,7 @@ import edu.wpi.first.wpilibj.smartdashboard.Field2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.sharks.Constants;
+import frc.robot.sharks.telemetry.AdvantageScopeView;
 import frc.robot.sharks.subsystems.swerve.Drive;
 import frc.robot.sharks.subsystems.vision.Vision;
 import frc.robot.sharks.sgl.SglGeometry.*;
@@ -24,6 +25,10 @@ public final class GamepieceLocalization extends SubsystemBase {
   private final GamepieceIOInputsAutoLogged inputs = new GamepieceIOInputsAutoLogged();
   private final GamepieceMemory memory;
   private final Field2d field = new Field2d();
+  private final AdvantageScopeView scopeView = new AdvantageScopeView();
+  private String searchPhase = "IDLE";
+  private int searchId;
+  private double searchElapsed;
   private List<Detection> live = List.of();
   private double capture = -1;
   private double resetAt = -1;
@@ -103,6 +108,9 @@ public final class GamepieceLocalization extends SubsystemBase {
   public void resetMemory() {
     memory.clear();
     trail.clear();
+    searchId = 0;
+    searchPhase = "IDLE";
+    searchElapsed = 0;
     live = List.of();
     capture = -1;
     resetAt = Timer.getFPGATimestamp();
@@ -182,6 +190,15 @@ public final class GamepieceLocalization extends SubsystemBase {
     SmartDashboard.putNumber("SGL/Visiveis", live.size());
     SmartDashboard.putNumber("SGL/Memoria", remembered.size());
     SmartDashboard.putBoolean("SGL/CameraFresh", capture >= 0);
+    scopeView.publishSgl(visible, remembered, fov, List.copyOf(trail), now, live.size(), capture >= 0);
+    // Publish from the periodic loop even when the acquisition command has never run.
+    // A removed/expired memory cannot leave an old red target behind in the new view.
+    var selected = searchId == 0 ? null : memory.get(searchId);
+    List<Pose2d> targetPoses = selected == null ? List.of() : List.of(marker(selected.point()));
+    List<Pose2d> bearing = selected == null ? List.of()
+        : List.of(marker(camera.point()), marker(selected.point()));
+    scopeView.publishSearch(targetPoses, bearing, searchPhase, selected == null ? 0 : searchId,
+        searchElapsed, selected == null ? 0 : selected.confidence(now), now);
   }
 
   private void publish2d(String label, List<Pose2d> poses) {
@@ -190,6 +207,9 @@ public final class GamepieceLocalization extends SubsystemBase {
   }
 
   public void publishSearch(GamepieceSearch.Output output, double elapsed) {
+    searchPhase = output.phase().name();
+    searchId = output.targetId();
+    searchElapsed = elapsed;
     SmartDashboard.putString("SGL/Estado", output.phase().name());
     SmartDashboard.putNumber("SGL/AlvoID", output.targetId());
     SmartDashboard.putNumber("SGL/TempoBusca_s", elapsed);
@@ -209,6 +229,8 @@ public final class GamepieceLocalization extends SubsystemBase {
   }
 
   public void endSearch(boolean interrupted) {
+    searchId = 0;
+    if (interrupted) searchPhase = "INTERRUPTED";
     field.getObject("Alvo").setPoses(List.of());
     publish2d("TargetBearing", List.of());
     SmartDashboard.putNumber("SGL/AlvoID", 0);
