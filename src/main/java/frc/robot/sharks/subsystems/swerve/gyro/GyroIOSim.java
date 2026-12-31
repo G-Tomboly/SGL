@@ -25,12 +25,16 @@ public final class GyroIOSim implements GyroIO {
     inputs.rollDegrees = 0;
     double[] timestamps = world.odometryTimestamps();
     var readings = gyro.getCachedGyroReadings();
-    if (timestamps.length != readings.length) {
+    if (timestamps.length != MapleSimulationWorld.ODOMETRY_SAMPLES
+        || readings.length != MapleSimulationWorld.SUBSTEPS) {
       inputs.odometryYawTimestamps = new double[0];
       inputs.odometryYawPositions = new edu.wpi.first.math.geometry.Rotation2d[0];
     } else {
       inputs.odometryYawTimestamps = timestamps;
-      inputs.odometryYawPositions = readings;
+      inputs.odometryYawPositions = new edu.wpi.first.math.geometry.Rotation2d[timestamps.length];
+      for (int i = 0; i < timestamps.length; i++) {
+        inputs.odometryYawPositions[i] = readings[MapleSimulationWorld.odometrySampleIndex(i)];
+      }
     }
   }
 }

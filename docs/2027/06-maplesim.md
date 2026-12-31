@@ -16,14 +16,17 @@ por suas câmeras simuladas e enviam apenas medições ao algoritmo.
 |---|---|
 | `MapleSimulationWorld` | Cria uma única arena e drivetrain, registra os módulos, avança a física, gerencia os Fuel. |
 | `MapleOdometryClock` | Produz um lote de timestamps compartilhado pelos quatro módulos e gyro. |
-| `ModuleIOSim` | Controladores de velocidade e ângulo executados a cada subpasso; lê encoder, tensão e corrente físicos. |
+| `ModuleIOSim` | Controladores de velocidade e ângulo executados a cada subpasso de física; lê encoder, tensão e corrente físicos. |
 | `GyroIOSim` | Pigeon 2 simulado, com os mesmos timestamps dos módulos. |
 | `Drive` | Cinemática, estimador, PathPlanner e limites compartilhados entre REAL e SIM. |
 | `VisionIOSim` | AprilTags com ruído/latência, com base na pose física. |
 | `GamepieceIOSim` | Converte Fuel presentes na arena em range, bearing e área simulados. |
 
-O loop do robô é 20 ms. O método `overrideSimulationTimings(Seconds.of(0.020), 4)`
-recebe o período TOTAL do robô e divide internamente por quatro: 5 ms por subpasso, 200 Hz.
+O loop do robô é 20 ms. O método `overrideSimulationTimings(Seconds.of(0.020), 40)`
+recebe o período TOTAL do robô e divide internamente por 40: 0,5 ms por subpasso de física. A relação elevada e a baixa
+inércia da direção exigem esse intervalo menor para estabilidade do integrador. Os sensores
+publicam quatro amostras sincronizadas por ciclo, a cada 5 ms (200 Hz), selecionadas
+dos mesmos subpassos físicos para os quatro módulos e o gyro.
 É configurado uma vez antes dos objetos MapleSim. `Robot.simulationPeriodic` avança a arena
 uma vez; não há chamadas de física em `ModuleIOSim.updateInputs` nem em REPLAY.
 

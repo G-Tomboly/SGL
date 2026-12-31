@@ -19,7 +19,7 @@
 | Alta | Ganhos/tuning podiam mudar pela rede em competição. | Tuning ativo no SIM, bloqueado no REAL até autorização explícita no código. |
 | Média | PID de tracking usava graus com KP 1, KD 0,45 e saturava cedo. | Controle angular simples em radianos, KP 3,5, limitado a 2 rad/s. |
 | Média | Correção final exigia 1 mm, 0,01 m/s e 25 ciclos consecutivos. | 25 mm, 0,05 m/s e 10 ciclos (200 ms); validar precisão com coleta/shooter. |
-| Alta | Arena avançava sem chassis vinculado; o período era passado como 5 ms e dividido novamente pelo MapleSim. | Um chassis físico, quatro subpassos de 5 ms por loop de 20 ms, gyro sincronizado e Fuel da própria arena. |
+| Alta | Arena avançava sem chassis vinculado; o período era passado como 5 ms e dividido novamente pelo MapleSim. | Um chassis físico, 40 subpassos físicos de 0,5 ms e quatro amostras de odometria de 5 ms por loop de 20 ms, gyro sincronizado e Fuel da própria arena. |
 | Média | RESET por visão deslocava a verdade SIM junto da estimativa. | Reset do estimador separado do reset explícito de cenário/path. |
 | Média | Raw detections antigas podiam permanecer válidas. | Idade e sincronismo de publicação limitados; validação independente para SGL. |
 | Média | RobotContainer acumulava bindings, escolha de auto e lógica de câmera. | DriverControls, AutonomousManager, TrackGamepiece e GamepieceLocalization separados. |

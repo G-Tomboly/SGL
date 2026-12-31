@@ -29,8 +29,10 @@ class MapleSimulationSmokeTest {
       assertTrue(DriverStation.isTeleopEnabled());
       Drive drive = Drive.criarSwerve();
       var world = drive.getSimulationWorld();
-      assertEquals(4, SimulatedArena.getSimulationSubTicksIn1Period());
-      assertEquals(.005, SimulatedArena.getSimulationDt().in(Seconds), 1e-9);
+      assertEquals(40, SimulatedArena.getSimulationSubTicksIn1Period());
+      assertEquals(.0005, SimulatedArena.getSimulationDt().in(Seconds), 1e-9);
+      assertEquals(9, MapleSimulationWorld.odometrySampleIndex(0));
+      assertEquals(39, MapleSimulationWorld.odometrySampleIndex(3));
       assertEquals(MapleSimulationWorld.START_POSE, drive.getPose());
 
       Pose2d start = world.pose();
@@ -45,7 +47,10 @@ class MapleSimulationSmokeTest {
       assertEquals(0, world.odometryTimestamps().length, "discard pre-reset samples");
       for (int i = 0; i < 65; i++) cycle(drive, new ChassisSpeeds(0, 0, -1));
       drive.periodic();
-      assertTrue(world.pose().getRotation().getRadians() < -.25, "clockwise chassis rotation");
+      assertTrue(world.pose().getRotation().getRadians() < -.25,
+          () -> "clockwise chassis rotation; actual=" + world.pose()
+              + ", measured=" + drive.getPose()
+              + ", module states=" + java.util.Arrays.toString(java.util.Arrays.stream(world.drivetrain().getModules()).map(m -> m.getCurrentState()).toArray()));
       assertTrue(drive.getHeading().getRadians() < -.2, "simulated gyro follows physical rotation");
       assertTrue(Math.abs(drive.getHeading().minus(world.pose().getRotation()).getRadians()) < .35,
           "estimator and noisy gyro remain reasonably close");

@@ -28,7 +28,11 @@ import org.ironmaple.simulation.seasonspecific.rebuilt2026.RebuiltFuelOnField;
  * all refer to the same arena. No method in this class is used on the roboRIO or in replay.
  */
 public final class MapleSimulationWorld {
-  public static final int SUBSTEPS = 4;
+  // MapleSim integrates the highly geared steering motor using explicit time steps.
+  // A 5 ms physics step is unstable for the minimum steering inertia; use 0.5 ms,
+  // while publishing only four evenly spaced sensor samples per 20 ms robot loop.
+  public static final int SUBSTEPS = 40;
+  public static final int ODOMETRY_SAMPLES = 4;
   public static final double PERIOD_S = Constants.Swerve.PERIODO_CONTROLE_SEGUNDOS;
   public static final double SUBSTEP_S = PERIOD_S / SUBSTEPS;
   // Approximate square bumper envelope from the existing 20.4 kg / 2.491 kg*m² model.
@@ -36,7 +40,7 @@ public final class MapleSimulationWorld {
   public static final double BUMPER_SIZE_M = Math.sqrt(
       6 * Constants.Swerve.MOMENTO_INERCIA_ESTIMADO_KG_M2 / Constants.Swerve.MASSA_COM_BATERIA_E_BUMPERS_KG);
   public static final Pose2d START_POSE = new Pose2d(2, 4, Rotation2d.kZero);
-  private final MapleOdometryClock clock = new MapleOdometryClock(SUBSTEPS, PERIOD_S);
+  private final MapleOdometryClock clock = new MapleOdometryClock(ODOMETRY_SAMPLES, PERIOD_S);
   private final SimulatedArena arena;
   private final SwerveDriveSimulation drivetrain;
   private GamePieceOnFieldSimulation trainingTarget;
@@ -79,6 +83,11 @@ public final class MapleSimulationWorld {
   public SwerveDriveSimulation drivetrain() { return drivetrain; }
   public Pose2d pose() { return drivetrain.getSimulatedDriveTrainPose(); }
   public double[] odometryTimestamps() { return clock.timestamps(); }
+  /** Index of the final physics sample in each 5 ms odometry interval. */
+  public static int odometrySampleIndex(int sample) {
+    return (sample + 1) * (SUBSTEPS / ODOMETRY_SAMPLES) - 1;
+  }
+
   public double frameTimestamp() { return clock.latestTimestamp(); }
   public long resetRevision() { return resetRevision; }
   public String scene() { return scene; }

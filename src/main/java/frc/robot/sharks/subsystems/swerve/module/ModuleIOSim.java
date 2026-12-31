@@ -14,7 +14,7 @@ import org.ironmaple.simulation.motorsims.SimulatedMotorController.GenericMotorC
 /**
  * MapleSim bridge for one physical swerve module. Requests from Module are in mechanism
  * coordinates; no real CANcoder offsets, inversion or rotor ratios are applied twice.
- * The closed loops run inside MapleSim at 5 ms; updateInputs only reads the latest sensors.
+ * The closed loops run inside MapleSim at 0.5 ms; updateInputs only reads the latest sensors.
  */
 public final class ModuleIOSim implements ModuleIO {
   private final MapleSimulationWorld world;
@@ -82,7 +82,9 @@ public final class ModuleIOSim implements ModuleIO {
     double[] timestamps = world.odometryTimestamps();
     var wheelPositions = module.getCachedDriveWheelFinalPositions();
     var steerPositions = module.getCachedSteerAbsolutePositions();
-    if (timestamps.length != wheelPositions.length || timestamps.length != steerPositions.length) {
+    if (timestamps.length != MapleSimulationWorld.ODOMETRY_SAMPLES
+        || wheelPositions.length != MapleSimulationWorld.SUBSTEPS
+        || steerPositions.length != MapleSimulationWorld.SUBSTEPS) {
       inputs.odometryTimestamps = new double[0];
       inputs.odometryDrivePositionsRad = new double[0];
       inputs.odometryTurnPositions = new Rotation2d[0];
@@ -90,10 +92,12 @@ public final class ModuleIOSim implements ModuleIO {
     }
     inputs.odometryTimestamps = timestamps;
     inputs.odometryDrivePositionsRad = new double[timestamps.length];
+    inputs.odometryTurnPositions = new Rotation2d[timestamps.length];
     for (int i = 0; i < timestamps.length; i++) {
-      inputs.odometryDrivePositionsRad[i] = wheelPositions[i].in(Radians);
+      int sample = MapleSimulationWorld.odometrySampleIndex(i);
+      inputs.odometryDrivePositionsRad[i] = wheelPositions[sample].in(Radians);
+      inputs.odometryTurnPositions[i] = steerPositions[sample];
     }
-    inputs.odometryTurnPositions = steerPositions;
   }
 
   @Override
