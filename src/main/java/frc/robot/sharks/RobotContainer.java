@@ -31,7 +31,7 @@ public final class RobotContainer {
   private final Drive drive = Drive.criarSwerve();
   private final Vision vision = new Vision(drive, switch (Constants.MODO_ATUAL) {
     case REAL -> new VisionIOReal();
-    case SIM -> new VisionIOSim(drive::getSimulatedGroundTruthPose);
+    case SIM -> new VisionIOSim(drive.getSimulationWorld());
     case REPLAY -> new VisionIO() {};
   });
   private final GamepieceLocalization localization = new GamepieceLocalization(drive, vision);
@@ -93,6 +93,11 @@ public final class RobotContainer {
 
   private void configureSimulationBindings() {
     if (Constants.MODO_ATUAL != Constants.Mode.SIM) return;
+    // Dashboard controls only exist in SIM; no field manipulation code on REAL.
+    SmartDashboard.putData("Simulation/Training Field",
+        Commands.runOnce(localization::resetSimScene, localization).ignoringDisable(true));
+    SmartDashboard.putData("Simulation/REBUILT Field",
+        Commands.runOnce(localization::resetSimCompetitionScene, localization).ignoringDisable(true));
     var pad = controls.pad();
     Trigger sim = new Trigger(() -> DriverStation.isTeleopEnabled() && controls.connected());
     sim.and(pad.circle()).and(pad.R1().negate())
@@ -158,6 +163,8 @@ public final class RobotContainer {
     SmartDashboard.putBoolean("Vision/LBModeAllowed", Vision.isRelocalizationModeAllowed());
     drive.autoRearmSafety(safeNeutral());
   }
+
+  public void advanceSimulation() { drive.advanceSimulation(); }
 
   public boolean isDriveSafetyBlocked() { return drive.isSafetyBlocked(); }
 

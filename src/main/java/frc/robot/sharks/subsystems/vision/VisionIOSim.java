@@ -12,7 +12,7 @@ import frc.robot.sharks.OffsetsConstants;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.Random;
-import java.util.function.Supplier;
+import frc.robot.sharks.simulation.MapleSimulationWorld;
 
 /**
  * Simulated Limelight.
@@ -59,7 +59,8 @@ public class VisionIOSim implements VisionIO {
 
   private final AprilTagFieldLayout layout =
       AprilTagFieldLayout.loadField(Constants.Vision.CAMPO);
-  private final Supplier<Pose2d> truePoseSupplier;
+  private final MapleSimulationWorld world;
+  private long resetRevision = -1;
   private final Random random = new Random(0);
 
   private record Frame(double timestamp, Pose2d pose) {}
@@ -74,14 +75,9 @@ public class VisionIOSim implements VisionIO {
   @SuppressWarnings("unused")
   private double robotYawRateDegPerSec = 0.0;
 
-  /**
-   * Creates a simulated camera.
-   *
-   * @param truePoseSupplier supplies the robot's real pose in the simulated world, e.g. {@code
-   *     drive::getPose}
-   */
-  public VisionIOSim(Supplier<Pose2d> truePoseSupplier) {
-    this.truePoseSupplier = truePoseSupplier;
+  /** Creates a camera attached to the physical simulated robot, not the pose estimator. */
+  public VisionIOSim(MapleSimulationWorld world) {
+    this.world = world;
   }
 
   @Override
@@ -102,7 +98,8 @@ public class VisionIOSim implements VisionIO {
   public void updateInputs(VisionIOInputs inputs) {
     double now = Timer.getFPGATimestamp();
 
-    if (pipelineChanged || now < lastUpdateTime) {
+    if (pipelineChanged || now < lastUpdateTime || resetRevision != world.resetRevision()) {
+      resetRevision = world.resetRevision();
       pendingFrames.clear();
       nextFrameTime = now;
       inputs.temAlvo = false;
@@ -114,7 +111,7 @@ public class VisionIOSim implements VisionIO {
     }
     lastUpdateTime = now;
     inputs.pipelineAtual = pipeline;
-    // Ainda não há modelo de detecção de peças na simulação.
+    // GamepieceIOSim owns the separate detector and reads the same arena.
     inputs.temAlvoGamepiece = false;
     inputs.rawDetectionsGamepiece = new double[0];
     if (pipeline != 0) return;
@@ -122,7 +119,9 @@ public class VisionIOSim implements VisionIO {
     // Captura a pose agora e entrega o frame apenas após a latência simulada.
     // Mantém a cadência média sem inventar capturas entre ciclos do robô.
     if (now + 1e-9 >= nextFrameTime) {
-      pendingFrames.add(new Frame(now, truePoseSupplier.get()));
+      double capturedAt = world.frameTimestamp();
+      if (capturedAt > 0 && capturedAt <= now)
+        pendingFrames.add(new Frame(capturedAt, world.pose()));
       nextFrameTime += (Math.floor(Math.max(0.0, now - nextFrameTime) * FRAME_RATE_HZ) + 1)
           / FRAME_RATE_HZ;
     }

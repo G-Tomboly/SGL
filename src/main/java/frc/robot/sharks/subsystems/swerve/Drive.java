@@ -53,6 +53,8 @@ import frc.robot.sharks.subsystems.swerve.control.DriveSensorHealth;
 import frc.robot.sharks.subsystems.swerve.gyro.GyroIO;
 import frc.robot.sharks.subsystems.swerve.gyro.GyroIOInputsAutoLogged;
 import frc.robot.sharks.subsystems.swerve.gyro.GyroIOReal;
+import frc.robot.sharks.subsystems.swerve.gyro.GyroIOSim;
+import frc.robot.sharks.simulation.MapleSimulationWorld;
 import frc.robot.sharks.subsystems.swerve.module.Module;
 import frc.robot.sharks.subsystems.swerve.module.ModuleIO;
 import frc.robot.sharks.subsystems.swerve.module.ModuleIOReal;
@@ -129,11 +131,9 @@ public class Drive extends SubsystemBase {
   private final SwerveDrivePoseEstimator poseEstimator = new SwerveDrivePoseEstimator(kinematics, rawGyroRotation,
       lastModulePositions, new Pose2d());
 
-  // Simulated ground truth integrates physical simulated wheel velocities, never
-  // fused pose.
   private long poseRevision = 0;
-  private final SimGroundTruth simulatedGroundTruth = new SimGroundTruth();
-  private double lastSimulationTimestamp = Double.NaN;
+  // Only SIM constructs a physics world. REAL and REPLAY have no simulated drivetrain.
+  private final MapleSimulationWorld simulation;
   private boolean criticalSensorFault = Constants.MODO_ATUAL == Constants.Mode.REAL;
   private final DriveSafety safety = new DriveSafety();
   private final DriveFaultPolicy.ModuleWatchdog moduleWatchdog = new DriveFaultPolicy.ModuleWatchdog();
@@ -173,6 +173,12 @@ public class Drive extends SubsystemBase {
       ModuleIO frontRight,
       ModuleIO backLeft,
       ModuleIO backRight) {
+    this(gyroIO, frontLeft, frontRight, backLeft, backRight, null);
+  }
+
+  private Drive(GyroIO gyroIO, ModuleIO frontLeft, ModuleIO frontRight,
+      ModuleIO backLeft, ModuleIO backRight, MapleSimulationWorld simulation) {
+    this.simulation = simulation;
     this.gyroIO = gyroIO;
     modules[0] = new Module(frontLeft, 0, Constants.Swerve.FRONT_LEFT);
     modules[1] = new Module(frontRight, 1, Constants.Swerve.FRONT_RIGHT);
@@ -181,7 +187,12 @@ public class Drive extends SubsystemBase {
 
     HAL.report(tResourceType.kResourceType_RobotDrive, tInstances.kRobotDriveSwerve_AdvantageKit);
 
-    SwerveOdometry.getInstance().start();
+    if (Constants.MODO_ATUAL == Constants.Mode.REAL) SwerveOdometry.getInstance().start();
+    if (simulation != null) {
+      // Initial estimate agrees with the arena start position, not the field wall at (0,0).
+      resetEstimatedPose(simulation.pose());
+      rebaseOdometry = false;
+    }
     SmartDashboard.putData("Arena", arena);
     SmartDashboard.putData("Sharks/Swerve", new Sendable() {
       @Override
@@ -240,14 +251,12 @@ public class Drive extends SubsystemBase {
             new ModuleIOReal(TunerConstants.FrontRight),
             new ModuleIOReal(TunerConstants.BackLeft),
             new ModuleIOReal(TunerConstants.BackRight));
-      case SIM ->
-        new Drive(
-            new GyroIO() {
-            },
-            new ModuleIOSim(TunerConstants.FrontLeft),
-            new ModuleIOSim(TunerConstants.FrontRight),
-            new ModuleIOSim(TunerConstants.BackLeft),
-            new ModuleIOSim(TunerConstants.BackRight));
+      case SIM -> {
+        var world = new MapleSimulationWorld(getModuleTranslations());
+        yield new Drive(new GyroIOSim(world), new ModuleIOSim(world, 0),
+            new ModuleIOSim(world, 1), new ModuleIOSim(world, 2),
+            new ModuleIOSim(world, 3), world);
+      }
       case REPLAY ->
         new Drive(
             new GyroIO() {
@@ -509,13 +518,19 @@ public class Drive extends SubsystemBase {
     }
 
     atualizarOdometria();
-    if (Constants.MODO_ATUAL == Constants.Mode.SIM) {
-      double timestamp = Timer.getFPGATimestamp();
-      if (Double.isFinite(lastSimulationTimestamp)) {
-        simulatedGroundTruth.step(getChassisSpeeds(), timestamp - lastSimulationTimestamp);
-      }
-      lastSimulationTimestamp = timestamp;
-      Logger.recordOutput("Simulation/GroundTruthPose", simulatedGroundTruth.getPose());
+    if (simulation != null) {
+      Pose2d truth = simulation.pose();
+      var fuel = simulation.fuelPoses();
+      Logger.recordOutput("Simulation/GroundTruthPose", truth);
+      Logger.recordOutput("Simulation/Fuel", fuel.toArray(Pose2d[]::new));
+      Logger.recordOutput("Simulation/ActualChassisSpeeds",
+          simulation.drivetrain().getDriveTrainSimulatedChassisSpeedsRobotRelative());
+      Logger.recordOutput("Simulation/PoseErrorM", getPose().getTranslation().getDistance(truth.getTranslation()));
+      arena.getObject("MapleTruth").setPose(truth);
+      arena.getObject("Fuel").setPoses(fuel);
+      SmartDashboard.putString("Simulation/Scene", simulation.scene());
+      SmartDashboard.putNumber("Simulation/FuelCount", fuel.size());
+      SmartDashboard.putNumber("Simulation/SubstepMs", MapleSimulationWorld.SUBSTEP_S * 1000);
     }
 
     boolean real = Constants.MODO_ATUAL == Constants.Mode.REAL;
@@ -668,8 +683,9 @@ public class Drive extends SubsystemBase {
         double moduleTimestamp = modules[modulo].getOdometryTimestamps()[amostra];
         valid = pos != null && pos.angle != null && Double.isFinite(pos.distanceMeters)
             && Double.isFinite(pos.angle.getRadians()) && Double.isFinite(moduleTimestamp)
-            // SIM gera os timestamps dos módulos sequencialmente no mesmo loop.
-            && (Constants.MODO_ATUAL != Constants.Mode.REAL
+            // MapleSim and Phoenix both supply a synchronized batch. Older replay logs
+            // may have submitted module timestamps independently.
+            && (Constants.MODO_ATUAL == Constants.Mode.REPLAY
                 || Math.abs(moduleTimestamp - timestamp) <= 1e-6);
       }
       if (!valid) {
@@ -1055,11 +1071,11 @@ public class Drive extends SubsystemBase {
    * @param pose the new pose
    */
   public void setPose(Pose2d pose) {
-    resetEstimatedPose(pose);
-    if (Constants.MODO_ATUAL == Constants.Mode.SIM) {
-      simulatedGroundTruth.reset(pose);
-      lastSimulationTimestamp = Double.NaN;
+    if (simulation != null) {
+      stopImmediately();
+      simulation.resetRobot(pose);
     }
+    resetEstimatedPose(pose);
   }
 
   private void resetEstimatedPose(Pose2d pose) {
@@ -1093,10 +1109,18 @@ public class Drive extends SubsystemBase {
    * estimates.
    */
   public Pose2d getSimulatedGroundTruthPose() {
-    if (Constants.MODO_ATUAL != Constants.Mode.SIM) {
-      throw new IllegalStateException("Pose de simulacao solicitada fora do modo SIM");
-    }
-    return simulatedGroundTruth.getPose();
+    return getSimulationWorld().pose();
+  }
+
+  /** Access for simulated camera adapters only. */
+  public MapleSimulationWorld getSimulationWorld() {
+    if (simulation == null) throw new IllegalStateException("MapleSim indisponivel fora de SIM");
+    return simulation;
+  }
+
+  /** The sole owner of the arena's advance; called by Robot.simulationPeriodic. */
+  public void advanceSimulation() {
+    if (simulation != null) simulation.advance();
   }
 
   /**

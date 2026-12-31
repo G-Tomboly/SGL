@@ -21,7 +21,7 @@ public final class TunablePIDConstants {
   public static final TunablePID SWERVE_STEER = deSlot("Swerve/Steer", Constants.Swerve.GANHOS_DIRECAO);
 
   /** PID de velocidade dos modulos simulados (o kV do modelo e calculado a partir do motor). */
-  public static final TunablePID SIM_DRIVE = new TunablePID("Sim/Drive", 0.05, 0.0, 0.0);
+  public static final TunablePID SIM_DRIVE = new TunablePID("Sim/Drive", 0.05, 0, 0, 0.25, 0, 0, 0);
 
   /** PID de posicao de direcao dos modulos simulados. */
   public static final TunablePID SIM_STEER = new TunablePID("Sim/Steer", 8.0, 0.0, 0.0);

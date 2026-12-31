@@ -18,8 +18,6 @@ import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 import org.littletonrobotics.junction.LoggedRobot;
-import org.ironmaple.simulation.SimulatedArena;
-import static edu.wpi.first.units.Units.Seconds;
 
    /**
    * Main robot class. Configures logging, owns the {@link RobotContainer} and drives the command
@@ -86,8 +84,7 @@ import static edu.wpi.first.units.Units.Seconds;
 
     @Override
     public void simulationPeriodic() {
-        SimulatedArena.overrideSimulationTimings(Seconds.of(0.005), 4);
-        SimulatedArena.getInstance().simulationPeriodic();
+        if (Constants.MODO_ATUAL == Constants.Mode.SIM) m_robotContainer.advanceSimulation();
     }
 
     @Override

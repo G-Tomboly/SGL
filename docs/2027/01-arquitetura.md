@@ -61,13 +61,15 @@ por outro lado, roda sem possuir o drivetrain.
 | Modo | Swerve | AprilTags | Gamepiece |
 | --- | --- | --- | --- |
 | REAL | Phoenix, Pigeon, CANcoder | Limelight / NT | Limelight compartilhada ou dedicada |
-| SIM | Modelos DCMotorSim | VisionIOSim e pose de verdade simulada | Cena determinística, ruído e atraso |
+| SIM | Módulos, Pigeon e chassis físicos MapleSim | VisionIOSim e pose física independente | Fuel físico, detector 2D com ruído e atraso |
 | REPLAY | Inputs gravados, IO sem atuadores | Inputs gravados | Inputs gravados; verificar os relógios do log |
 
-A cena SIM é uma bancada determinística, não o campo 2027. Não existem colisões de gamepieces,
-interações de intake nem um modelo de contato roda/tapete completo. O mapa nunca recebe a lista
-de posições verdadeiras da cena. A pose de verdade também não pode ser corrigida por uma medição
-de câmera: `Drive.relocalizeFromVision` agora reseta apenas a estimativa.
+A cena SIM usa a arena REBUILT 2026, com colisões planas, aderência, massa, bateria e
+Fuel físico. Há cena de treino esparsa e opção de iniciar a distribuição de jogo original.
+Ainda não existe mecanismo físico de intake, nem modelo de inclinação ou oclusão de câmera.
+O SGL nunca recebe a lista de posições verdadeiras: somente a IO da câmera possui acesso.
+`Drive.relocalizeFromVision` corrige apenas a estimativa; `Drive.setPose` é o reset explícito
+do corpo físico (por exemplo, começo do autônomo).
 
 A revisão de pose é incrementada em reset, recuperação de odometria e saltos de fusão relevantes.
 O mapa é limpo ao mudar de referencial, em vez de usar coordenadas que já não representam o campo.

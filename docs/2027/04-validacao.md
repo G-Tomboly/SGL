@@ -1,12 +1,13 @@
 # 04 — Testes e plano de liberação
 
-## Resultados desta revisão (30/12/2026)
+## Resultados locais da revisão MapleSim (31/12/2026)
 
 | Evidência | Status |
 | --- | --- |
 | Compilação do núcleo SGL em Java, sem bibliotecas externas | passou (JDK 21, source/target 17) |
-| `bash scripts/test-sgl.sh` | 49 verificações de regressão passaram |
-| Análise sintática Java (JavacTask.parse, sem resolver dependências) | 71 arquivos passaram |
+| `bash scripts/test-sgl.sh` | 60 verificações de regressão passaram |
+| `bash scripts/test-maple-timing.sh` | 13 verificações do relógio SIM passaram |
+| Análise sintática Java (JavacTask.parse, sem resolver dependências) | 77 arquivos passaram |
 | `git diff --check` | passou |
 | `./gradlew test` no snapshot de entrada | bloqueado: distribuição Gradle 8.11 não disponível, rede externa inacessível |
 | Build do robô, JUnit dos demais subsistemas e simulação com GUI | dependem do CI/ambiente WPILib; não validados localmente |
@@ -22,6 +23,7 @@ matemática simplificada. Não é ensaio em MapleSim nem medição de tempo real
 ```bash
 git switch season-2027
 bash scripts/test-sgl.sh
+bash scripts/test-maple-timing.sh
 ./gradlew clean test build
 ./gradlew simulateJava
 ```
@@ -43,13 +45,16 @@ sem esconder falhas no algoritmo.
 | CorrectPath | AutoSquare, quatro segmentos com mesmo Named Command | cada término usa a pose própria; não repete meta antiga; espelha corretamente na aliança vermelha |
 | CorrectPath sem meta | chamar antes de qualquer path ou após interrupção/espera > 1 s | não solicita movimento |
 | Câmera apenas | chooser SGL Camera only | não gira por memória |
-| Peça retirada | chooser SGL Piece removed | ao reconfirmar, remove hipótese e termina; se outra peça aparece, visão tem prioridade |
+| Peça retirada | chooser SGL Piece removed | Fuel físico removido; invalida memória, gira no sentido horário até nova detecção ou timeout |
 | Reset | reposicionar no começo de auto | mapa antigo é limpo |
 | Interrupção | desabilitar, soltar R1 ou mover stick | comando termina, setpoint zerado imediatamente |
 | AutoSquare | executar auto de treino | revisar erro final, heading, tempo dos corretores, logs de limitação |
 
-A cena tem seis pontos e não remove peças ao encostar. Os cenários de chooser são reproduzíveis
-mas não geram resultados medidos automaticamente. Arquive logs para comparar tempo, distância,
+A cena de treino tem seis Fuel físicos; o exercício SGL usa apenas duas peças. Contato pode
+deslocar as peças, mas encostar não significa coletar. O teste headless
+`MapleSimulationSmokeTest` exercita translação, giro, odometria, reset e detecção de Fuel.
+Verifique sua execução no CI antes de declarar a física validada. Os cenários do chooser
+também devem ser testados na GUI com logs reais de simulação. Arquive logs para comparar tempo, distância,
 taxa de reconfirmação, tentativas que terminam por timeout e falsos alvos; repita com peça movida.
 
 ## Sequência de bancada REAL

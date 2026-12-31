@@ -116,7 +116,7 @@ está ativa. O AprilTag é restabelecido no encerramento do tracking.
 (`limelight-gamepiece` por padrão) ou outra fonte simultânea implementando GamepieceIO.
 Só depois da calibração, defina `USE_DEDICATED_CAMERA=true` e `REAL_CALIBRATED=true`.
 A segunda câmera fica no detector e a primeira continua com AprilTags. Não existe uma segunda
-câmera fictícia em REAL. Em SIM, as duas fontes são independentes.
+câmera fictícia em REAL. Em SIM, as duas fontes são independentes, mas observam a mesma arena MapleSim.
 
 O suporte do detector, posição e altura são diferentes do suporte de AprilTag: os valores em
 `SglConfig.REAL_CAMERA` são candidatos, não medições da equipe. Não habilite translação REAL
@@ -143,6 +143,15 @@ Choreo importado pelo PathPlanner usa o mesmo contrato, ainda sujeito a ensaio d
 Não coloque como evento paralelo ao seguidor de path. Para Choreo, use as trajetórias exportadas
 compatíveis com a versão de PathPlanner/WPILib e a mesma estratégia sequencial. Não há biblioteca
 Choreo nativa nem trajetórias 2027 neste projeto.
+
+## Simulação MapleSim
+
+O detector lê as posições dos Fuel físicos no chão da arena, não pontos fixos duplicados.
+Ele gera somente observações angulares, alcance e área, com ruído e latência. A câmera de
+AprilTags usa a mesma pose física, sem consultar a estimativa. Após remover o Fuel real da
+arena, a hipótese permanece no SGL até expirar ou até o algoritmo confirmar ausência.
+O cenário A/B prepara duas peças: uma à frente e outra fora do campo de visão inicial,
+para testar a varredura horária. O intake ainda não possui simulação de coleta.
 
 ## Observabilidade
 

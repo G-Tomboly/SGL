@@ -49,11 +49,11 @@ public final class AutonomousManager {
     return Commands.sequence(
         Commands.runOnce(() -> {
           drive.setPose(new Pose2d(2, 4, new Rotation2d()));
-          localization.resetSimScene();
+          localization.resetSimExerciseScene();
         }, drive, localization),
         Commands.waitSeconds(0.7),
         Commands.runEnd(() -> drive.rotateInPlace(1.5), drive::stopImmediately, drive)
-            .until(() -> drive.getHeading().getDegrees() >= 70).withTimeout(2.0),
+            .until(() -> drive.getHeading().getDegrees() >= 55).withTimeout(2.0),
         Commands.waitSeconds(0.2),
         Commands.runOnce(() -> { if (remove) localization.removeSimPiece(); }),
         acquisition(drive, vision, localization, memory));

@@ -28,6 +28,7 @@ public final class GamepieceLocalization extends SubsystemBase {
   private double capture = -1;
   private double resetAt = -1;
   private long poseRevision = -1;
+  private long simulationRevision = -1;
   private final boolean sharedCamera;
   private final java.util.ArrayDeque<Pose2d> trail = new java.util.ArrayDeque<>();
 
@@ -40,7 +41,7 @@ public final class GamepieceLocalization extends SubsystemBase {
     mount = simulation ? SglConfig.SIM_CAMERA : SglConfig.REAL_CAMERA;
     sharedCamera = Constants.MODO_ATUAL == Constants.Mode.REAL && !SglConfig.USE_DEDICATED_CAMERA;
     io = switch (Constants.MODO_ATUAL) {
-      case SIM -> new GamepieceIOSim(drive::getSimulatedGroundTruthPose);
+      case SIM -> new GamepieceIOSim(drive.getSimulationWorld());
       case REAL -> new GamepieceIOReal(sharedCamera ? Constants.Vision.NOME_LIMELIGHT
           : SglConfig.DEDICATED_CAMERA_NAME, !sharedCamera);
       case REPLAY -> new GamepieceIO() {};
@@ -52,8 +53,11 @@ public final class GamepieceLocalization extends SubsystemBase {
   @Override
   public void periodic() {
     double now = Timer.getFPGATimestamp();
-    if (poseRevision != drive.getPoseRevision()) {
+    long currentSimRevision = Constants.MODO_ATUAL == Constants.Mode.SIM
+        ? drive.getSimulationWorld().resetRevision() : -1;
+    if (poseRevision != drive.getPoseRevision() || simulationRevision != currentSimRevision) {
       poseRevision = drive.getPoseRevision();
+      simulationRevision = currentSimRevision;
       resetMemory();
     }
     io.updateInputs(inputs);
@@ -110,6 +114,16 @@ public final class GamepieceLocalization extends SubsystemBase {
 
   public void resetSimScene() {
     if (io instanceof GamepieceIOSim simulated) simulated.resetScene();
+    resetMemory();
+  }
+
+  public void resetSimExerciseScene() {
+    if (io instanceof GamepieceIOSim simulated) simulated.resetExerciseScene();
+    resetMemory();
+  }
+
+  public void resetSimCompetitionScene() {
+    if (io instanceof GamepieceIOSim simulated) simulated.resetCompetitionScene();
     resetMemory();
   }
 

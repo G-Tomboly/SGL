@@ -56,7 +56,7 @@ frc.robot/
       swerve/               Drive, odometria, controle, módulos e gyro
       vision/               AprilTag, MegaTag e política de fusão
       intake/               Espaço reservado (não implementado)
-    simulation/             Visualização de mecanismos
+    simulation/             Mundo MapleSim, relógio de odometria e visualização de mecanismos
     util/                   Utilitários de hardware
 ```
 
@@ -67,6 +67,7 @@ frc.robot/
 - [Revisão crítica de constantes e decisões](docs/2027/03-auditoria.md)
 - [Bancada, testes e critérios de aceitação](docs/2027/04-validacao.md)
 - [Convenções de desenvolvimento e extensão](docs/2027/05-desenvolvimento.md)
+- [MapleSim: física, controles, cenas e testes](docs/2027/06-maplesim.md)
 
 Documentos anteriores, calibrações, arquivos de PathPlanner, pipelines e modelos de visualização
 continuam disponíveis. Não confunda simulação de movimento com validação física do robô.
@@ -74,6 +75,7 @@ continuam disponíveis. Não confunda simulação de movimento com validação f
 ## Status desta revisão
 
 - Núcleo SGL: geometria, associação, confiança, expiração e aquisição testáveis sem HAL.
+- SIM: chassis e Fuel físicos no MapleSim, odometria sincronizada, câmeras 2D com latência. Consulte os testes e limitações no guia de simulação.
 - Build do robô: depende de GradleRIO e das bibliotecas oficiais. Verifique o CI.
 - REAL: configuração de câmera e caracterização do chassis precisam de validação em bancada.
 - 2027: trocar campo, peças, geometria, vendordeps e estratégias quando os requisitos forem liberados.
